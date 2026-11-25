@@ -1,0 +1,14 @@
+/* ==========================================================================
+   Monerik Font Imports
+   Locked Typefaces: Plus Jakarta Sans (UI & Headings) + JetBrains Mono (Numbers & Account IDs)
+   ========================================================================== */
+
+/* Option A (Active for standalone preview / CDN): Google Fonts */
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+
+/* Option B (Recommended when Angular is initialized in Phase 4 — offline & PDF-safe):
+   Run: npm install @fontsource-variable/plus-jakarta-sans @fontsource-variable/jetbrains-mono
+   Then replace the Google Fonts @import above with:
+   @import '@fontsource-variable/plus-jakarta-sans';
+   @import '@fontsource-variable/jetbrains-mono';
+*/

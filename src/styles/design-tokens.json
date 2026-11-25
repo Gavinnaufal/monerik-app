@@ -1,0 +1,219 @@
+{
+  "$schema": "https://design-tokens.org/schema.json",
+  "meta": {
+    "product": "Monerik",
+    "phase": "Phase 3 Locked Assets & Design Tokens",
+    "style": "Modern Precision Fintech",
+    "wcagContrastPolicy": {
+      "normalTextMinRatio": "4.5:1",
+      "largeTextAndUiMinRatio": "3:1",
+      "emeraldRule": "Use emerald-600 (#059669) for fills, icons, charts, and focus rings; use emerald-700 (#047857) for green text and links on white/zinc-50 backgrounds."
+    }
+  },
+  "logoAssets": {
+    "basePath": "src/assets/logo",
+    "minSizes": {
+      "iconOnlyPx": 24,
+      "lockupHeightPx": 32
+    },
+    "variants": {
+      "light": {
+        "mark": "monerik-mark-light.svg",
+        "lockup": "monerik-lockup-light.svg"
+      },
+      "dark": {
+        "mark": "monerik-mark-dark.svg",
+        "lockup": "monerik-lockup-dark.svg"
+      },
+      "monochromePdfPrint": {
+        "markBlack": "monerik-mark-mono.svg",
+        "lockupBlack": "monerik-lockup-mono.svg",
+        "markWhite": "monerik-mark-mono-white.svg",
+        "lockupWhite": "monerik-lockup-mono-white.svg"
+      },
+      "appIcon": "monerik-app-icon.svg"
+    }
+  },
+  "colors": {
+    "primitives": {
+      "white": "#FFFFFF",
+      "black": "#000000",
+      "zinc": {
+        "50": "#FAFAFA",
+        "100": "#F4F4F5",
+        "200": "#E4E4E7",
+        "300": "#D4D4D8",
+        "400": "#A1A1AA",
+        "500": "#71717A",
+        "600": "#52525B",
+        "700": "#3F3F46",
+        "800": "#27272A",
+        "900": "#18181B",
+        "950": "#09090B"
+      },
+      "emerald": {
+        "50": "#ECFDF5",
+        "100": "#D1FAE5",
+        "200": "#A7F3D0",
+        "300": "#6EE7B7",
+        "400": "#34D399",
+        "500": "#10B981",
+        "600": "#059669",
+        "700": "#047857",
+        "800": "#065F46",
+        "900": "#064E3B",
+        "950": "#022C22"
+      },
+      "amber": {
+        "50": "#FFFBEB",
+        "100": "#FEF3C7",
+        "200": "#FDE68A",
+        "300": "#FCD34D",
+        "400": "#FBBF24",
+        "500": "#F59E0B",
+        "600": "#D97706",
+        "700": "#B45309",
+        "800": "#92400E",
+        "900": "#78350F",
+        "950": "#451A03"
+      },
+      "red": {
+        "50": "#FEF2F2",
+        "100": "#FEE2E2",
+        "200": "#FECACA",
+        "300": "#FCA5A5",
+        "400": "#F87171",
+        "500": "#EF4444",
+        "600": "#DC2626",
+        "700": "#B91C1C",
+        "800": "#991B1B",
+        "900": "#7F1D1D",
+        "950": "#450A0A"
+      },
+      "blue": {
+        "50": "#EFF6FF",
+        "100": "#DBEAFE",
+        "200": "#BFDBFE",
+        "300": "#93C5FD",
+        "400": "#60A5FA",
+        "500": "#3B82F6",
+        "600": "#2563EB",
+        "700": "#1D4ED8",
+        "800": "#1E40AF",
+        "900": "#1E3A8A",
+        "950": "#172554"
+      }
+    },
+    "semantic": {
+      "light": {
+        "bg.canvas": "#FAFAFA",
+        "bg.surface": "#FFFFFF",
+        "bg.surface-subtle": "#F4F4F5",
+        "bg.inverse": "#09090B",
+        "border.default": "#E4E4E7",
+        "border.strong": "#D4D4D8",
+        "border.focus": "#059669",
+        "text.primary": "#09090B",
+        "text.secondary": "#52525B",
+        "text.tertiary": "#71717A",
+        "text.disabled": "#A1A1AA",
+        "text.inverse": "#FFFFFF",
+        "text.link": "#047857",
+        "brand.default": "#059669",
+        "brand.hover": "#047857",
+        "brand.pressed": "#065F46",
+        "brand.subtle": "#ECFDF5",
+        "brand.on-subtle": "#047857",
+        "status.success": { "bg": "#ECFDF5", "border": "#A7F3D0", "text": "#047857", "icon": "#059669" },
+        "status.warning": { "bg": "#FFFBEB", "border": "#FDE68A", "text": "#B45309", "icon": "#D97706" },
+        "status.danger": { "bg": "#FEF2F2", "border": "#FECACA", "text": "#B91C1C", "icon": "#DC2626" },
+        "status.info": { "bg": "#EFF6FF", "border": "#BFDBFE", "text": "#1D4ED8", "icon": "#2563EB" },
+        "action.primary": "#09090B",
+        "action.primary-hover": "#27272A",
+        "action.primary-pressed": "#18181B",
+        "action.disabled": "#E4E4E7"
+      },
+      "dark": {
+        "bg.canvas": "#09090B",
+        "bg.surface": "#18181B",
+        "bg.surface-subtle": "#27272A",
+        "bg.inverse": "#FFFFFF",
+        "border.default": "#27272A",
+        "border.strong": "#3F3F46",
+        "border.focus": "#34D399",
+        "text.primary": "#FAFAFA",
+        "text.secondary": "#D4D4D8",
+        "text.tertiary": "#A1A1AA",
+        "text.disabled": "#52525B",
+        "text.inverse": "#09090B",
+        "text.link": "#34D399",
+        "brand.default": "#10B981",
+        "brand.hover": "#34D399",
+        "brand.pressed": "#059669",
+        "brand.subtle": "#022C22",
+        "brand.on-subtle": "#6EE7B7",
+        "status.success": { "bg": "#022C22", "border": "#065F46", "text": "#6EE7B7", "icon": "#34D399" },
+        "status.warning": { "bg": "#451A03", "border": "#92400E", "text": "#FCD34D", "icon": "#FBBF24" },
+        "status.danger": { "bg": "#450A0A", "border": "#991B1B", "text": "#FCA5A5", "icon": "#F87171" },
+        "status.info": { "bg": "#172554", "border": "#1E40AF", "text": "#93C5FD", "icon": "#60A5FA" },
+        "action.primary": "#FFFFFF",
+        "action.primary-hover": "#E4E4E7",
+        "action.primary-pressed": "#D4D4D8",
+        "action.disabled": "#27272A"
+      }
+    }
+  },
+  "typography": {
+    "fontFamily": {
+      "sans": "'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+      "mono": "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+    },
+    "fontVariantNumeric": "tabular-nums",
+    "scale": {
+      "display": { "size": "40px", "lineHeight": "48px", "weight": 500, "letterSpacing": "-0.02em" },
+      "h1": { "size": "32px", "lineHeight": "40px", "weight": 500, "letterSpacing": "-0.015em" },
+      "h2": { "size": "24px", "lineHeight": "32px", "weight": 500, "letterSpacing": "-0.01em" },
+      "h3": { "size": "20px", "lineHeight": "28px", "weight": 500, "letterSpacing": "-0.005em" },
+      "h4": { "size": "18px", "lineHeight": "26px", "weight": 500, "letterSpacing": "0" },
+      "bodyL": { "size": "16px", "lineHeight": "24px", "weight": 400, "letterSpacing": "0" },
+      "bodyM": { "size": "14px", "lineHeight": "20px", "weight": 400, "letterSpacing": "0" },
+      "label": { "size": "14px", "lineHeight": "20px", "weight": 500, "letterSpacing": "0" },
+      "bodyS": { "size": "13px", "lineHeight": "18px", "weight": 400, "letterSpacing": "0" },
+      "caption": { "size": "12px", "lineHeight": "16px", "weight": 400, "letterSpacing": "0.002em" },
+      "overline": { "size": "11px", "lineHeight": "16px", "weight": 500, "letterSpacing": "0.06em", "textTransform": "uppercase" },
+      "numberKpi": { "size": "36px", "lineHeight": "44px", "weight": 500, "letterSpacing": "-0.01em", "tabularNums": true },
+      "numberTable": { "size": "14px", "lineHeight": "20px", "weight": 400, "tabularNums": true, "font": "mono" },
+      "numberMono": { "size": "14px", "lineHeight": "20px", "weight": 400, "tabularNums": true, "font": "mono" }
+    }
+  },
+  "spacing": {
+    "0": "0px",
+    "0.5": "2px",
+    "1": "4px",
+    "2": "8px",
+    "3": "12px",
+    "4": "16px",
+    "5": "20px",
+    "6": "24px",
+    "8": "32px",
+    "10": "40px",
+    "12": "48px",
+    "16": "64px",
+    "20": "80px",
+    "24": "96px"
+  },
+  "radius": {
+    "sm": "4px",
+    "md": "6px",
+    "lg": "8px",
+    "xl": "12px",
+    "2xl": "16px",
+    "full": "9999px"
+  },
+  "elevation": {
+    "none": "none",
+    "sm": "0 2px 6px rgba(9, 9, 11, 0.06)",
+    "md": "0 8px 20px rgba(9, 9, 11, 0.10)",
+    "lg": "0 12px 28px rgba(9, 9, 11, 0.14)"
+  }
+}

@@ -1,0 +1,447 @@
+/* ==========================================================================
+   Monerik Design System — Locked Phase 3 Design Tokens
+   Style: Modern Precision Fintech (Light-first + Dark-ready + Monochrome Print)
+   ========================================================================== */
+
+:root {
+  /* ------------------------------------------------------------------------
+     1. PRIMITIVE COLORS (Zinc, Emerald, Amber, Red, Blue)
+     ------------------------------------------------------------------------ */
+  --color-white: #ffffff;
+  --color-black: #000000;
+
+  /* Zinc (Neutral Scale) */
+  --color-zinc-50: #fafafa;
+  --color-zinc-100: #f4f4f5;
+  --color-zinc-200: #e4e4e7;
+  --color-zinc-300: #d4d4d8;
+  --color-zinc-400: #a1a1aa;
+  --color-zinc-500: #71717a;
+  --color-zinc-600: #52525b;
+  --color-zinc-700: #3f3f46;
+  --color-zinc-800: #27272a;
+  --color-zinc-900: #18181b;
+  --color-zinc-950: #09090b;
+
+  /* Emerald (Brand & Success Scale)
+     Note: emerald-600 (#059669) for fills/icons/charts/focus rings;
+           emerald-700 (#047857) for WCAG AA >= 4.5:1 green text & links on light bg. */
+  --color-emerald-50: #ecfdf5;
+  --color-emerald-100: #d1fae5;
+  --color-emerald-200: #a7f3d0;
+  --color-emerald-300: #6ee7b7;
+  --color-emerald-400: #34d399;
+  --color-emerald-500: #10b981;
+  --color-emerald-600: #059669;
+  --color-emerald-700: #047857;
+  --color-emerald-800: #065f46;
+  --color-emerald-900: #064e3b;
+  --color-emerald-950: #022c22;
+
+  /* Amber (Warning / Pending / Draft Scale) */
+  --color-amber-50: #fffbeb;
+  --color-amber-100: #fef3c7;
+  --color-amber-200: #fde68a;
+  --color-amber-300: #fcd34d;
+  --color-amber-400: #fbbf24;
+  --color-amber-500: #f59e0b;
+  --color-amber-600: #d97706;
+  --color-amber-700: #b45309;
+  --color-amber-800: #92400e;
+  --color-amber-900: #78350f;
+  --color-amber-950: #451a03;
+
+  /* Red (Danger / Rejected / Suspended Scale) */
+  --color-red-50: #fef2f2;
+  --color-red-100: #fee2e2;
+  --color-red-200: #fecaca;
+  --color-red-300: #fca5a5;
+  --color-red-400: #f87171;
+  --color-red-500: #ef4444;
+  --color-red-600: #dc2626;
+  --color-red-700: #b91c1c;
+  --color-red-800: #991b1b;
+  --color-red-900: #7f1d1d;
+  --color-red-950: #450a0a;
+
+  /* Blue (Info Scale) */
+  --color-blue-50: #eff6ff;
+  --color-blue-100: #dbeafe;
+  --color-blue-200: #bfdbfe;
+  --color-blue-300: #93c5fd;
+  --color-blue-400: #60a5fa;
+  --color-blue-500: #3b82f6;
+  --color-blue-600: #2563eb;
+  --color-blue-700: #1d4ed8;
+  --color-blue-800: #1e40af;
+  --color-blue-900: #1e3a8a;
+  --color-blue-950: #172554;
+
+  /* ------------------------------------------------------------------------
+     2. SEMANTIC TOKENS (Light Mode Default)
+     ------------------------------------------------------------------------ */
+  --bg-canvas: var(--color-zinc-50);
+  --bg-surface: var(--color-white);
+  --bg-surface-subtle: var(--color-zinc-100);
+  --bg-inverse: var(--color-zinc-950);
+
+  --border-default: var(--color-zinc-200);
+  --border-strong: var(--color-zinc-300);
+  --border-focus: var(--color-emerald-600);
+
+  --text-primary: var(--color-zinc-950);
+  --text-secondary: var(--color-zinc-600);
+  --text-tertiary: var(--color-zinc-500);
+  --text-disabled: var(--color-zinc-400);
+  --text-inverse: var(--color-white);
+  --text-link: var(--color-emerald-700);
+
+  --brand-default: var(--color-emerald-600);
+  --brand-hover: var(--color-emerald-700);
+  --brand-pressed: var(--color-emerald-800);
+  --brand-subtle: var(--color-emerald-50);
+  --brand-on-subtle: var(--color-emerald-700);
+
+  --status-success-bg: var(--color-emerald-50);
+  --status-success-border: var(--color-emerald-200);
+  --status-success-text: var(--color-emerald-700);
+  --status-success-icon: var(--color-emerald-600);
+
+  --status-warning-bg: var(--color-amber-50);
+  --status-warning-border: var(--color-amber-200);
+  --status-warning-text: var(--color-amber-700);
+  --status-warning-icon: var(--color-amber-600);
+
+  --status-danger-bg: var(--color-red-50);
+  --status-danger-border: var(--color-red-200);
+  --status-danger-text: var(--color-red-700);
+  --status-danger-icon: var(--color-red-600);
+
+  --status-info-bg: var(--color-blue-50);
+  --status-info-border: var(--color-blue-200);
+  --status-info-text: var(--color-blue-700);
+  --status-info-icon: var(--color-blue-600);
+
+  --action-primary: var(--color-zinc-950);
+  --action-primary-hover: var(--color-zinc-800);
+  --action-primary-pressed: var(--color-zinc-900);
+  --action-disabled: var(--color-zinc-200);
+
+  --icon-default: var(--color-zinc-700);
+  --icon-secondary: var(--color-zinc-500);
+  --icon-inverse: var(--color-white);
+  --icon-brand: var(--color-emerald-600);
+  --icon-success: var(--color-emerald-600);
+  --icon-warning: var(--color-amber-600);
+  --icon-danger: var(--color-red-600);
+  --icon-info: var(--color-blue-600);
+  --icon-disabled: var(--color-zinc-400);
+
+  --overlay-scrim: rgba(9, 9, 11, 0.5);
+
+  /* ------------------------------------------------------------------------
+     3. TYPOGRAPHY TOKENS (Plus Jakarta Sans + JetBrains Mono)
+     ------------------------------------------------------------------------ */
+  --font-sans: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* ------------------------------------------------------------------------
+     4. SPACING, RADIUS, STROKE & ELEVATION (4/8pt Grid)
+     ------------------------------------------------------------------------ */
+  --space-0: 0px;
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --space-24: 96px;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-full: 9999px;
+
+  --stroke-default: 1px;
+  --stroke-focus: 2px;
+
+  --shadow-none: none;
+  --shadow-sm: 0 2px 6px rgba(9, 9, 11, 0.06);
+  --shadow-md: 0 8px 20px rgba(9, 9, 11, 0.1);
+  --shadow-lg: 0 12px 28px rgba(9, 9, 11, 0.14);
+
+  /* Fixed Layout Dimensions */
+  --sidebar-width: 240px;
+  --sidebar-collapsed-width: 72px;
+  --topbar-height: 64px;
+  --mobile-nav-height: 64px;
+  --container-max-width: 1280px;
+
+  /* Motion & Z-Index */
+  --duration-micro: 100ms;
+  --duration-default: 200ms;
+  --duration-panel: 300ms;
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+
+  --z-base: 0;
+  --z-sticky: 10;
+  --z-sidebar: 20;
+  --z-dropdown: 30;
+  --z-drawer: 40;
+  --z-modal: 50;
+  --z-toast: 60;
+}
+
+/* --------------------------------------------------------------------------
+   DARK MODE SEMANTIC OVERRIDES
+   -------------------------------------------------------------------------- */
+.dark,
+[data-theme='dark'] {
+  --bg-canvas: var(--color-zinc-950);
+  --bg-surface: var(--color-zinc-900);
+  --bg-surface-subtle: var(--color-zinc-800);
+  --bg-inverse: var(--color-white);
+
+  --border-default: var(--color-zinc-800);
+  --border-strong: var(--color-zinc-700);
+  --border-focus: var(--color-emerald-400);
+
+  --text-primary: var(--color-zinc-50);
+  --text-secondary: var(--color-zinc-300);
+  --text-tertiary: var(--color-zinc-400);
+  --text-disabled: var(--color-zinc-600);
+  --text-inverse: var(--color-zinc-950);
+  --text-link: var(--color-emerald-400);
+
+  --brand-default: var(--color-emerald-500);
+  --brand-hover: var(--color-emerald-400);
+  --brand-pressed: var(--color-emerald-600);
+  --brand-subtle: var(--color-emerald-950);
+  --brand-on-subtle: var(--color-emerald-300);
+
+  --status-success-bg: var(--color-emerald-950);
+  --status-success-border: var(--color-emerald-800);
+  --status-success-text: var(--color-emerald-300);
+  --status-success-icon: var(--color-emerald-400);
+
+  --status-warning-bg: var(--color-amber-950);
+  --status-warning-border: var(--color-amber-800);
+  --status-warning-text: var(--color-amber-300);
+  --status-warning-icon: var(--color-amber-400);
+
+  --status-danger-bg: var(--color-red-950);
+  --status-danger-border: var(--color-red-800);
+  --status-danger-text: var(--color-red-300);
+  --status-danger-icon: var(--color-red-400);
+
+  --status-info-bg: var(--color-blue-950);
+  --status-info-border: var(--color-blue-800);
+  --status-info-text: var(--color-blue-300);
+  --status-info-icon: var(--color-blue-400);
+
+  --action-primary: var(--color-white);
+  --action-primary-hover: var(--color-zinc-200);
+  --action-primary-pressed: var(--color-zinc-300);
+  --action-disabled: var(--color-zinc-800);
+
+  --icon-default: var(--color-zinc-200);
+  --icon-secondary: var(--color-zinc-400);
+  --icon-inverse: var(--color-zinc-950);
+  --icon-brand: var(--color-emerald-400);
+  --icon-success: var(--color-emerald-400);
+  --icon-warning: var(--color-amber-400);
+  --icon-danger: var(--color-red-400);
+  --icon-info: var(--color-blue-400);
+  --icon-disabled: var(--color-zinc-600);
+
+  --overlay-scrim: rgba(0, 0, 0, 0.7);
+}
+
+/* --------------------------------------------------------------------------
+   5. TYPOGRAPHY & TABULAR NUMERIC UTILITY CLASSES
+   -------------------------------------------------------------------------- */
+.tabular-nums,
+.mnk-tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+.mnk-display {
+  font-family: var(--font-sans);
+  font-size: 2.5rem;
+  line-height: 3rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.mnk-h1 {
+  font-family: var(--font-sans);
+  font-size: 2rem;
+  line-height: 2.5rem;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+.mnk-h2 {
+  font-family: var(--font-sans);
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.mnk-h3 {
+  font-family: var(--font-sans);
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+}
+
+.mnk-h4 {
+  font-family: var(--font-sans);
+  font-size: 1.125rem;
+  line-height: 1.625rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.mnk-body-l {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 400;
+}
+
+.mnk-body-m {
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 400;
+}
+
+.mnk-label {
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+}
+
+.mnk-body-s {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  font-weight: 400;
+}
+
+.mnk-caption {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 400;
+  letter-spacing: 0.002em;
+}
+
+.mnk-overline {
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Financial & Payroll Numeric Styles */
+.mnk-num-kpi {
+  font-family: var(--font-sans);
+  font-size: 2.25rem;
+  line-height: 2.75rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+.mnk-num-kpi-thp {
+  font-family: var(--font-sans);
+  font-size: 2.25rem;
+  line-height: 2.75rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+.mnk-num-table {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+  text-align: right;
+}
+
+.mnk-num-table-thp {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+  text-align: right;
+}
+
+.mnk-num-mono {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* --------------------------------------------------------------------------
+   6. REDUCED MOTION & MONOCHROME PDF PRINT RULES
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  :root {
+    --bg-canvas: #ffffff;
+    --bg-surface: #ffffff;
+    --bg-surface-subtle: #f4f4f5;
+    --text-primary: #09090b;
+    --text-secondary: #3f3f46;
+    --border-default: #d4d4d8;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #09090b !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}

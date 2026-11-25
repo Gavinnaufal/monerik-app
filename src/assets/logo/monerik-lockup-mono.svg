@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 212 48" width="212" height="48" fill="none" role="img" aria-label="Monerik Logo Lockup (Monochrome PDF Print)">
+  <!-- Monerik 3-Pillar Geometric M (Monochrome Black) -->
+  <path d="M4 14H13L24 26L35 14H44V44H35V26L28.5 33V44H19.5V33L13 26V44H4V14Z" fill="#09090B"/>
+  <!-- Peak Accent (Monochrome Black for PDF Print) -->
+  <circle cx="39.5" cy="7.5" r="4.5" fill="#09090B"/>
+  <!-- Wordmark -->
+  <text x="58" y="36" fill="#09090B" font-family="'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="34" font-weight="700" letter-spacing="-0.8">Monerik</text>
+</svg>

@@ -1,0 +1,7 @@
+UI Styling  Rules
+- Peraturan Styling Wajib:
+  - Dilarang menambahkan support text (teks pendukung, deskripsi pembantu, hint kecil di bawah input/header, maupun kotak/banner \<p-message> penjelas atau pengingat syarat di dalam kartu/dialog).
+  - Yang diperbolehkan HANYA: judul (headings), label, placeholder, penanda status ringkas (\<p-tag> sesuai aturan pembatasan ketat di bawah), serta pesan error aktual saat aksi atau validasi gagal.
+- Pembatasan Ketat Penggunaan \<p-tag> dan \<p-badge> (pBadge / \<p-overlaybadge>):
+  - Penggunaan \<p-tag> dan \<p-badge> (termasuk pBadge / \<p-overlaybadge>) SANGAT DIBATASI. Apabila fungsi dari \<p-tag> atau \<p-badge> tidak benar-benar penting/krusial (misalnya sekadar hiasan, penekanan visual tambahan, atau mengulang konteks yang sudah jelas dari judul, \<p-message>, maupun komponen induknya), maka DILARANG memakai \<p-tag> atau \<p-badge>.
+  - Penilaian wajib disaring berdasarkan fungsi \<p-tag> / \<p-badge> itu sendiri, BUKAN berdasarkan seberapa penting tulisan di dalam \<p-tag> / \<p-badge> tersebut. Contoh: menaruh tulisan "Sangat Penting" atau "Perhatian" di dalam \<p-tag> pada banner peringatan tidak membuat fungsi \<p-tag> menjadi penting, sehingga tetap dilarang.
