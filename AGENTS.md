@@ -53,3 +53,38 @@ You are an expert in TypeScript, Angular, and scalable web application developme
 - Design services around a single responsibility
 - Use the `providedIn: 'root'` option for singleton services
 - Use the `inject()` function instead of constructor injection
+
+# Project Rules: Monerik App (Modern Precision Fintech)
+
+## 1. Figcraft Design Synchronization (Primary Source of Truth)
+- **ALWAYS check Figcraft first**: Before building or updating any UI page, layout, or component, inspect the connected Figcraft design tokens, frames, spacing, and visual hierarchy.
+- **Follow Figcraft fidelity**: Match the exact layout structure, copywriting, color tokens, and component states defined in Figcraft while adhering to the technical rules below.
+
+## 2. Tech Stack & Architecture
+- Framework: Angular (Standalone Components, Angular Signals, control flow `@if` / `@switch` / `@for`).
+- Styling: Tailwind CSS v4 (`@import "tailwindcss";` & `@theme` in `src/styles.css`).
+- Backend/Data: Supabase.
+
+## 3. Typography & Color Tokens
+- Primary Sans Font: `Plus Jakarta Sans` (`font-sans`).
+- Monospace Font: `JetBrains Mono` (`font-mono`).
+- Color Tokens (sync exact hex values with Figcraft if customized, defaulting to Modern Precision Fintech):
+  - Canvas background: `#fafafa` (`bg-fintech-canvas` / `zinc-50`)
+  - Surface / Card: `#ffffff` (`bg-fintech-surface`)
+  - Border: `#e4e4e7` (`border-fintech-border` / `border-zinc-200`)
+  - Primary Ink: `#09090b` (`text-fintech-ink` / `zinc-950`)
+  - Muted Text: `#71717a` (`text-fintech-muted` / `zinc-500`)
+  - Primary Accent: `#059669` (`bg-fintech-accent` / `emerald-600`)
+  - Danger / Error: `#dc2626` (`text-fintech-danger` / `red-600`)
+
+## 4. Strict Visual Rules
+- **Spacing Grid**: Strictly use multiples of 4px / 8px (`p-4`, `p-6`, `gap-4`, `gap-6`, `space-y-4`).
+- **Borders & Elevation**: Use crisp 1px borders (`border border-zinc-200`). **NEVER** use purple-blue gradients or heavy drop shadows (`shadow-lg`, `shadow-xl`, `shadow-2xl` are forbidden).
+- **Numeric Precision**: **ALWAYS** apply `font-mono tabular-nums` (or `.fintech-number`) to all Rupiah amounts (e.g., `Rp 12.500.000`) and masked account numbers (e.g., `•••• 4821`).
+
+## 5. Mandatory 4 Screen States & Shared UI Components
+Every data-driven page or view MUST implement and reuse the shared UI utilities in `src/app/shared/ui/` following the Figcraft aesthetic:
+1. **Loading Skeleton**: Animated placeholder matching Figcraft layout proportions while fetching data from Supabase.
+2. **Empty State + CTA**: Clean message explaining no data exists yet + primary action button (CTA).
+3. **Error State + Retry ("Coba Lagi")**: Clear error banner/card with a retry button triggering re-fetch.
+4. **Toast Feedback**: Global toast notification service + component for instant success/error action feedback.
