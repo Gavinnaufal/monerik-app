@@ -57,3 +57,16 @@ Angular CLI does not come with an end-to-end testing framework by default. You c
 ## Additional Resources
 
 For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+
+## Environment & Supabase Edge Function
+
+1. Salin `.env.example` menjadi `.env` untuk referensi lokal (jangan pernah menaruh `service_role` key atau password DB di frontend/Git). Konfigurasi frontend di `src/environments/environment*.ts` hanya menggunakan `SUPABASE_URL` dan `SUPABASE_ANON_KEY`.
+2. Untuk mengaktifkan pembuatan akun login portal karyawan oleh Company Admin, deploy Edge Function berikut menggunakan Supabase CLI:
+
+```bash
+supabase link --project-ref <PROJECT_REF>
+supabase functions deploy create-employee-account
+```
+
+Lihat detail tambahan pada `supabase/functions/README.md`.
+

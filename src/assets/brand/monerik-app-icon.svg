@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" width="56" height="56" fill="none" role="img" aria-label="Monerik App Icon">
+  <rect width="56" height="56" rx="14" fill="#09090B"/>
+  <g transform="translate(8, 8) scale(0.833333)">
+    <!-- Monerik 3-Pillar Geometric M (Zinc 50) -->
+    <path d="M4 14H13L24 26L35 14H44V44H35V26L28.5 33V44H19.5V33L13 26V44H4V14Z" fill="#FAFAFA"/>
+    <!-- Signal Emerald Peak Accent (Dark Mode Bright) -->
+    <circle cx="39.5" cy="7.5" r="4.5" fill="#10B981"/>
+  </g>
+</svg>
