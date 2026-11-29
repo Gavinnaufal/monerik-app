@@ -26,7 +26,7 @@ import { ButtonDirective } from '../../shared/ui/button/button';
         HTTP 403 &bull; AKSES DITOLAK (RLS / ROLE GUARD)
       </p>
 
-      <h1 class="mt-2 text-xl font-bold leading-7 text-zinc-950">
+      <h1 class="mt-2 text-xl font-medium leading-7 text-zinc-950">
         Anda tidak memiliki izin mengakses halaman ini
       </h1>
 

@@ -3,7 +3,6 @@ import { ChangeDetectionStrategy, Component, inject, OnDestroy, OnInit, signal }
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { OnboardingService } from '../../core/services/onboarding.service';
-import { AlertBannerComponent } from '../../shared/ui/alert-banner/alert-banner';
 import { ButtonDirective } from '../../shared/ui/button/button';
 import { ErrorStateComponent } from '../../shared/ui/error-state/error-state';
 import { IconComponent } from '../../shared/ui/icon/icon';
@@ -20,35 +19,31 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
     NgOptimizedImage,
     ButtonDirective,
     IconComponent,
-    AlertBannerComponent,
     ErrorStateComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mx-auto w-full max-w-[440px]">
       <section class="rounded-xl border border-zinc-200 bg-white p-6 sm:p-8">
-        <img
-          ngSrc="assets/brand/monerik-lockup-light.svg"
-          alt="Monerik"
-          width="141"
-          height="32"
-          class="h-8 w-auto"
-        />
+        <a routerLink="/" aria-label="Kembali ke beranda Monerik" class="inline-flex rounded-lg">
+          <img
+            ngSrc="assets/brand/monerik-lockup-light.svg"
+            alt="Monerik"
+            width="141"
+            height="32"
+            class="h-8 w-auto"
+          />
+        </a>
 
         <h1 class="mt-5 text-[22px] font-medium leading-[30px] tracking-tight text-zinc-950">
           Verifikasi Email Kerja Anda
         </h1>
 
-        <div class="mt-4">
-          <mnk-alert-banner
-            tone="success"
-            [message]="email() ? 'Dikirim ke: ' + email() : 'Periksa kotak masuk email kerja Anda untuk tautan konfirmasi.'"
-          />
-        </div>
-
-        <p class="mt-3 text-xs leading-5 text-zinc-600">
-          Akun autentikasi Anda telah dibuat. Klik tautan konfirmasi di email kerja Anda, lalu masuk kembali ke workspace agar perusahaan otomatis diaktifkan.
-        </p>
+        @if (email()) {
+          <div class="mt-4 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm font-medium text-zinc-950">
+            {{ email() }}
+          </div>
+        }
 
         @if (!hasQueryEmail()) {
           <div class="mt-4">
@@ -58,7 +53,8 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
             <input
               id="verify-email-input"
               type="email"
-              [(ngModel)]="manualEmail"
+              [ngModel]="manualEmail()"
+              (ngModelChange)="manualEmail.set($event)"
               placeholder="rina@kreasinusantara.co.id"
               class="mt-1.5 block h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-950 placeholder:text-zinc-400 focus:border-emerald-600 focus:outline-none"
             />
@@ -117,7 +113,7 @@ export class VerifyEmailPageComponent implements OnInit, OnDestroy {
 
   protected readonly email = signal('');
   protected readonly hasQueryEmail = signal(false);
-  protected manualEmail = '';
+  protected readonly manualEmail = signal('');
 
   protected readonly resending = signal(false);
   protected readonly serverError = signal<string | null>(null);
@@ -137,7 +133,7 @@ export class VerifyEmailPageComponent implements OnInit, OnDestroy {
   }
 
   protected resolvedEmail(): string {
-    return (this.email() || this.manualEmail).trim();
+    return (this.email() || this.manualEmail()).trim();
   }
 
   protected async onResendEmail(): Promise<void> {

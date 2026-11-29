@@ -1,5 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { PlanTier, TenantOverviewRow } from '../../core/models/database.types';
+import {
+  AuthService,
+  createProfileReloadTracker,
+  getMatchedProfileSnapshot,
+  resolveAuthProfileForPage,
+} from '../../core/services/auth.service';
 import { LayoutContextService } from '../../core/services/layout-context.service';
 import { SuperadminDataService } from '../../core/services/superadmin-data.service';
 import { ButtonDirective } from '../../shared/ui/button/button';
@@ -31,14 +37,9 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
   template: `
     <div class="space-y-6">
       <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 class="text-xl font-semibold tracking-tight text-zinc-950 sm:text-2xl">
-            Manajemen Tenant &amp; Kuota
-          </h1>
-          <p class="mt-1 text-sm text-zinc-600">
-            Kelola paket langganan, batas kuota karyawan, serta status Active/Suspended perusahaan.
-          </p>
-        </div>
+        <h1 class="text-xl font-medium tracking-[-0.01em] text-zinc-950 sm:text-2xl">
+          Manajemen Tenant &amp; Kuota
+        </h1>
 
         <button type="button" mnkBtn="secondary" size="md" (click)="exportTenantsCsv()">
           <mnk-icon name="file-export" size="sm" />
@@ -52,7 +53,7 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
           <p class="text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500">
             TOTAL PERUSAHAAN
           </p>
-          <p class="mt-1 font-mono tabular-nums text-xl font-semibold text-zinc-950">
+          <p class="fintech-number mt-1 text-xl font-medium text-zinc-950">
             {{ tenants().length }} Tenant
           </p>
         </article>
@@ -60,7 +61,7 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
           <p class="text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500">
             OPERASIONAL (ACTIVE)
           </p>
-          <p class="mt-1 font-mono tabular-nums text-xl font-semibold text-zinc-950">
+          <p class="fintech-number mt-1 text-xl font-medium text-zinc-950">
             {{ activeCount() }} Active
           </p>
         </article>
@@ -68,7 +69,7 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
           <p class="text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500">
             DITANGGUHKAN (SUSPENDED)
           </p>
-          <p class="mt-1 font-mono tabular-nums text-xl font-semibold text-red-700">
+          <p class="fintech-number mt-1 text-xl font-medium text-red-700">
             {{ suspendedCount() }} Suspended
           </p>
         </article>
@@ -76,14 +77,14 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
           <p class="text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500">
             DISTRIBUSI PAKET
           </p>
-          <p class="mt-1 font-mono tabular-nums text-xl font-semibold text-zinc-950">
+          <p class="fintech-number mt-1 text-xl font-medium text-zinc-950">
             {{ proCount() }} Pro &middot; {{ starterCount() }} Starter
           </p>
         </article>
       </div>
 
-      <!-- Search & Filter Bar (FigCraft 2843) -->
-      <div class="flex flex-wrap items-center gap-2 rounded-xl border border-zinc-200 bg-white p-3">
+      <!-- Search & Filter Bar (FigCraft 2843: standalone borderless row) -->
+      <div class="flex flex-wrap items-center gap-2">
         <div class="relative min-w-[240px] flex-1">
           <mnk-icon
             name="search"
@@ -96,7 +97,7 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
             (input)="onSearch($event)"
             placeholder="Cari nama perusahaan atau bidang usaha..."
             aria-label="Cari tenant"
-            class="h-10 w-full rounded-lg border border-zinc-200 bg-zinc-50 pr-3 pl-9 text-sm text-zinc-950 focus:border-emerald-600 focus:bg-white focus:outline-none"
+            class="h-10 w-full rounded-lg border border-zinc-200 bg-white pr-3 pl-9 text-sm text-zinc-950 focus:border-emerald-600 focus:outline-none"
           />
         </div>
 
@@ -104,24 +105,24 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
           <button
             type="button"
             (click)="statusFilter.set('all'); currentPage.set(1)"
-            [class]="statusFilter() === 'all' ? 'bg-zinc-950 text-white' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'"
-            class="h-8 rounded-lg px-3 text-xs font-medium transition-colors"
+            [class]="statusFilter() === 'all' ? 'bg-zinc-950 text-white' : 'border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100'"
+            class="h-9 rounded-lg px-3 text-xs font-medium transition-colors"
           >
             Semua ({{ tenants().length }})
           </button>
           <button
             type="button"
             (click)="statusFilter.set('active'); currentPage.set(1)"
-            [class]="statusFilter() === 'active' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'"
-            class="h-8 rounded-lg px-3 text-xs font-medium transition-colors"
+            [class]="statusFilter() === 'active' ? 'bg-emerald-600 text-white' : 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'"
+            class="h-9 rounded-lg px-3 text-xs font-medium transition-colors"
           >
             Active ({{ activeCount() }})
           </button>
           <button
             type="button"
             (click)="statusFilter.set('suspended'); currentPage.set(1)"
-            [class]="statusFilter() === 'suspended' ? 'bg-red-700 text-white' : 'bg-red-50 text-red-700 hover:bg-red-100'"
-            class="h-8 rounded-lg px-3 text-xs font-medium transition-colors"
+            [class]="statusFilter() === 'suspended' ? 'bg-red-700 text-white' : 'border border-red-200 bg-red-50 text-red-700 hover:bg-red-100'"
+            class="h-9 rounded-lg px-3 text-xs font-medium transition-colors"
           >
             Suspended ({{ suspendedCount() }})
           </button>
@@ -158,7 +159,7 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
             <table class="min-w-full divide-y divide-zinc-200 text-left text-sm">
               <thead class="bg-zinc-50 text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500">
                 <tr>
-                  <th scope="col" class="px-4 py-3 sm:px-6">Perusahaan &amp; Bidang</th>
+                  <th scope="col" class="px-4 py-3 sm:px-6">Perusahaan &amp; ID</th>
                   <th scope="col" class="px-4 py-3">Paket Langganan</th>
                   <th scope="col" class="px-4 py-3">Status</th>
                   <th scope="col" class="px-4 py-3">Kuota Karyawan</th>
@@ -169,14 +170,14 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
                 @for (tenant of pagedTenants(); track tenant.id) {
                   <tr class="hover:bg-zinc-50">
                     <td class="px-4 py-4 sm:px-6">
-                      <p class="font-semibold text-zinc-950">{{ tenant.name }}</p>
+                      <p class="font-medium text-zinc-950">{{ tenant.name }}</p>
                       <p class="mt-0.5 text-xs text-zinc-500">
                         <span class="font-mono">{{ tenant.id.slice(0, 8).toUpperCase() }}</span>
                         &middot; {{ tenant.industry || 'Umum' }}
                       </p>
                     </td>
                     <td class="px-4 py-4">
-                      <span class="inline-flex rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 text-xs font-medium text-zinc-800 uppercase">
+                      <span class="text-sm font-medium text-zinc-950 capitalize">
                         {{ tenant.plan }}
                       </span>
                     </td>
@@ -185,7 +186,7 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
                     </td>
                     <td class="px-4 py-4">
                       @if (tenant.plan === 'starter') {
-                        <p class="font-mono tabular-nums text-xs font-medium text-zinc-950">
+                        <p class="fintech-number text-xs font-medium text-zinc-950">
                           {{ tenant.employee_count }} / {{ tenant.max_employees }} karyawan ({{ quotaPct(tenant) }}%)
                         </p>
                         <div class="mt-1.5 h-1.5 w-44 overflow-hidden rounded-full bg-zinc-200">
@@ -196,7 +197,7 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
                           ></div>
                         </div>
                       } @else {
-                        <p class="font-mono tabular-nums text-xs font-medium text-zinc-950">
+                        <p class="fintech-number text-xs font-medium text-zinc-950">
                           {{ tenant.employee_count }} karyawan &middot; Tanpa Batas
                         </p>
                       }
@@ -209,7 +210,7 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
                           size="sm"
                           (click)="openPlanModal(tenant)"
                         >
-                          Ubah Paket
+                          Ubah Kuota
                         </button>
                         @if (tenant.status === 'active') {
                           <button
@@ -283,7 +284,6 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
       <mnk-modal
         [open]="true"
         [title]="'Ubah Paket — ' + target.name"
-        subtitle="Pilih paket langganan untuk mengatur batas kuota karyawan aktif."
         (closed)="planTarget.set(null)"
       >
         <div class="space-y-3">
@@ -326,6 +326,7 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
   `,
 })
 export class SuperadminTenantsPageComponent implements OnInit {
+  private readonly authService = inject(AuthService, { optional: true });
   private readonly layoutContext = inject(LayoutContextService);
   private readonly superadminData = inject(SuperadminDataService);
   private readonly toastService = inject(ToastService);
@@ -387,12 +388,17 @@ export class SuperadminTenantsPageComponent implements OnInit {
     return this.filteredTenants().slice(start, start + this.pageSize);
   });
 
+  private readonly reloadTracker = createProfileReloadTracker(this.authService, () => {
+    void this.loadTenants();
+  });
+
   ngOnInit(): void {
     this.layoutContext.setPageMeta(
       [{ label: 'Superadmin', route: '/superadmin/dashboard' }, { label: 'Manajemen Tenant' }],
       'Manajemen Tenant',
       null,
     );
+    this.reloadTracker.markInit(this.authService?.profile()?.id ?? null);
     void this.loadTenants();
   }
 
@@ -404,6 +410,18 @@ export class SuperadminTenantsPageComponent implements OnInit {
     }
 
     try {
+      if (this.authService) {
+        const profile =
+          getMatchedProfileSnapshot(this.authService) ??
+          (await resolveAuthProfileForPage(this.authService));
+        this.reloadTracker.markLoaded(profile?.id ?? null);
+        if (!profile?.id) {
+          this.viewState.set('error');
+          this.errorMessage.set('Sesi superadmin belum ditemukan.');
+          return;
+        }
+      }
+
       const list = await this.superadminData.getTenantsOverview();
       this.tenants.set(list);
       this.viewState.set(list.length === 0 ? 'empty' : 'ready');

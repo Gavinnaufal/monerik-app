@@ -15,6 +15,9 @@ describe('app.routes configuration', () => {
     expect(registerRoute?.canActivate).toContain(guestGuard);
     expect(verifyEmailRoute?.canActivate).toContain(guestGuard);
     expect(serverErrorRoute).toBeTruthy();
+    expect(publicRoute?.children?.map((c) => c.path)).toEqual(
+      expect.arrayContaining(['offline', 'session-expired', 'maintenance']),
+    );
   });
 
   it('protects /admin, /superadmin, and /employee route groups with roleGuard', () => {

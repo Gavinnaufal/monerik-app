@@ -50,17 +50,47 @@ describe('Monerik Standalone Layout Shells', () => {
     });
   });
 
+  describe('LayoutContextService defaults', () => {
+    it('initializes with empty state and zero hardcoded demo values, and resets cleanly', () => {
+      const layoutContext = TestBed.inject(LayoutContextService);
+
+      expect(layoutContext.activeProfile().full_name).toBe('');
+      expect(layoutContext.activeProfile().id).toBe('');
+      expect(layoutContext.activeCompany().name).toBe('');
+      expect(layoutContext.activeEmployeeCount()).toBe(0);
+      expect(layoutContext.pendingReimbursementCount()).toBe(0);
+      expect(layoutContext.unreadNotificationCount()).toBe(0);
+
+      layoutContext.setRoleContext(
+        'company_admin',
+        { id: 'c-real', name: 'PT Uji Nyata' },
+        { full_name: 'Pengguna Uji' },
+      );
+      layoutContext.activeEmployeeCount.set(7);
+      expect(layoutContext.activeCompany().name).toBe('PT Uji Nyata');
+
+      layoutContext.resetContext();
+      expect(layoutContext.activeCompany().name).toBe('');
+      expect(layoutContext.activeProfile().full_name).toBe('');
+      expect(layoutContext.activeEmployeeCount()).toBe(0);
+    });
+  });
+
   describe('AppShellLayoutComponent', () => {
     it('renders company_admin navigation and active tenant indicator', () => {
       const layoutContext = TestBed.inject(LayoutContextService);
-      layoutContext.setRoleContext('company_admin');
+      layoutContext.setRoleContext(
+        'company_admin',
+        { id: 'c-uji', name: 'PT Uji Layout' },
+        { full_name: 'Admin Uji' },
+      );
       layoutContext.setSidebarCollapsed(false);
 
       const fixture = TestBed.createComponent(AppShellLayoutComponent);
       fixture.detectChanges();
       const el = fixture.nativeElement as HTMLElement;
 
-      expect(el.textContent).toContain('PT Kreasi Nusantara Digital');
+      expect(el.textContent).toContain('PT Uji Layout');
       expect(el.textContent).toContain('Dashboard');
       expect(el.textContent).toContain('Karyawan');
       expect(el.textContent).toContain('Siklus Gaji');
@@ -68,6 +98,25 @@ describe('Monerik Standalone Layout Shells', () => {
       expect(el.textContent).toContain('Audit Log');
       expect(el.textContent).toContain('Pengaturan');
       expect(el.querySelector('router-outlet')).toBeTruthy();
+    });
+
+    it('renders company logo persistently in the sidebar when logo_url is set', () => {
+      const layoutContext = TestBed.inject(LayoutContextService);
+      layoutContext.setRoleContext(
+        'company_admin',
+        { id: 'c-uji', name: 'PT Logo Tetap', logo_url: 'https://cdn.monerik.id/pt-logo.png' },
+        { full_name: 'Admin Uji' },
+      );
+      layoutContext.setSidebarCollapsed(false);
+
+      const fixture = TestBed.createComponent(AppShellLayoutComponent);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+
+      const sidebarLogos = Array.from(el.querySelectorAll('aside img')).filter((img) =>
+        img.getAttribute('src')?.includes('https://cdn.monerik.id/pt-logo.png'),
+      );
+      expect(sidebarLogos.length).toBe(1);
     });
 
     it('adapts menu and badge for superadmin role', () => {

@@ -90,7 +90,7 @@ export class ConfirmDialogComponent {
   readonly open = input<boolean>(false);
   readonly title = input.required<string>();
   readonly description = input.required<string>();
-  readonly badgeText = input<string>('AKSI TIDAK DAPAT DIBATALKAN (ROLE="ALERTDIALOG")');
+  readonly badgeText = input<string>('');
   readonly cancelLabel = input<string>('Batal');
   readonly confirmLabel = input<string>('Ya, Lanjutkan');
   readonly busyLabel = input<string>('Memproses...');

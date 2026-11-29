@@ -1,9 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { AuditLog } from '../../core/models/database.types';
-import { AuthService } from '../../core/services/auth.service';
+import {
+  AuthService,
+  createProfileReloadTracker,
+  getMatchedProfileSnapshot,
+  resolveAuthProfileForPage,
+} from '../../core/services/auth.service';
 import { CompanyAdminDataService } from '../../core/services/company-admin-data.service';
 import { LayoutContextService } from '../../core/services/layout-context.service';
-import { formatDateTimeWib } from '../../core/utils/formatters';
+import { formatDateTimeWib, formatRupiah, getInitials } from '../../core/utils/formatters';
 import { ButtonDirective } from '../../shared/ui/button/button';
 import { IconComponent } from '../../shared/ui/icon/icon';
 import { PaginationComponent } from '../../shared/ui/pagination/pagination';
@@ -21,20 +26,9 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
   template: `
     <div class="space-y-6">
       <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <div class="flex flex-wrap items-center gap-2.5">
-            <h1 class="text-xl font-semibold tracking-tight text-zinc-950 sm:text-2xl">
-              Audit Log Aktivitas
-            </h1>
-            <span class="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-zinc-600">
-              <mnk-icon name="lock" size="xs" />
-              <span>READ-ONLY &bull; TIDAK DAPAT DIEDIT / DIHAPUS</span>
-            </span>
-          </div>
-          <p class="mt-1 text-sm text-zinc-600">
-            Rekaman otomatis perubahan gaji pokok, rekening bank, dan penguncian payroll dari PostgreSQL trigger.
-          </p>
-        </div>
+        <h1 class="text-xl font-medium tracking-[-0.01em] text-zinc-950 sm:text-2xl">
+          Audit Log Aktivitas
+        </h1>
 
         <button type="button" mnkBtn="secondary" size="md" (click)="exportLogsCsv()">
           <mnk-icon name="file-export" size="sm" />
@@ -42,9 +36,9 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
         </button>
       </div>
 
-      <!-- Filter Toolbar -->
-      <div class="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-4 sm:flex-row sm:items-center">
-        <div class="relative flex-1">
+      <!-- Filter Toolbar (FigCraft 9733: clean standalone inputs) -->
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div class="relative flex-1 sm:max-w-md">
           <mnk-icon
             name="search"
             size="sm"
@@ -54,9 +48,9 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
             type="search"
             [value]="searchQuery()"
             (input)="onSearch($event)"
-            placeholder="Cari ID record, tabel, atau nilai before/after..."
+            placeholder="Cari pelaku, ID record, tabel, atau nilai perubahan..."
             aria-label="Cari audit log"
-            class="h-10 w-full rounded-lg border border-zinc-200 bg-zinc-50 pr-3 pl-9 text-sm text-zinc-950 focus:border-emerald-600 focus:bg-white focus:outline-none"
+            class="h-10 w-full rounded-lg border border-zinc-200 bg-white pr-3 pl-9 text-sm text-zinc-950 placeholder:text-zinc-500 focus:border-emerald-600 focus:outline-none"
           />
         </div>
 
@@ -89,7 +83,7 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
         <div class="overflow-hidden rounded-xl border border-zinc-200 bg-white">
           <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-zinc-200 text-left text-sm">
-              <thead class="bg-zinc-100/80 text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-600">
+              <thead class="bg-zinc-50 text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500">
                 <tr>
                   <th scope="col" class="px-4 py-3 sm:px-6">Waktu &amp; Pelaku</th>
                   <th scope="col" class="px-4 py-3">Aktivitas &amp; Objek</th>
@@ -102,34 +96,63 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
                   <tr class="align-top">
                     <td class="px-4 py-4 sm:px-6">
                       <p class="text-xs text-zinc-500">{{ formatTime(log.created_at) }}</p>
-                      <p class="mt-1 font-mono text-xs font-medium text-zinc-950">
-                        Actor: {{ log.actor_id.slice(0, 8) }}
-                      </p>
+                      <div class="mt-2 flex items-center gap-2">
+                        <span class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-[11px] font-medium text-zinc-700">
+                          {{ initials(actorLabel(log)) }}
+                        </span>
+                        <div class="min-w-0">
+                          <p class="truncate text-xs font-medium text-zinc-950">{{ actorLabel(log) }}</p>
+                          <p class="font-mono text-[11px] text-zinc-500">ID: {{ log.actor_id.slice(0, 8) }}</p>
+                        </div>
+                      </div>
                     </td>
                     <td class="px-4 py-4">
                       <p class="font-medium text-zinc-950">{{ actionLabel(log) }}</p>
                       <p class="mt-1 font-mono text-xs text-zinc-500">
-                        Ref: {{ log.record_id.slice(0, 8) }}
+                        Ref: {{ log.record_id.slice(0, 8).toUpperCase() }}
                       </p>
                     </td>
                     <td class="px-4 py-4">
-                      <div class="grid grid-cols-1 gap-2 md:grid-cols-2">
-                        <div class="rounded-lg border border-red-200 bg-red-50 p-2.5">
-                          <p class="text-[10px] font-semibold uppercase tracking-[0.06em] text-red-700">
-                            Sebelum (old_data)
+                      <div class="flex flex-col items-stretch gap-2 md:flex-row md:items-center">
+                        <div class="flex-1 rounded-lg border border-red-200 bg-red-50 p-3">
+                          <p class="text-[10px] font-medium uppercase tracking-[0.06em] text-red-700">
+                            Sebelum
                           </p>
-                          <pre class="mt-1 overflow-x-auto font-mono text-[11px] leading-4 text-red-700">{{ formatPayload(log.old_data) }}</pre>
+                          <dl class="mt-1.5 space-y-1 text-xs text-red-700">
+                            @for (entry of formatDiffEntries(log.old_data); track entry.label) {
+                              <div class="flex items-baseline justify-between gap-2">
+                                <dt class="opacity-80">{{ entry.label }}</dt>
+                                <dd [class]="entry.mono ? 'font-mono' : 'fintech-number'" class="font-medium">
+                                  {{ entry.value }}
+                                </dd>
+                              </div>
+                            }
+                          </dl>
                         </div>
-                        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-2.5">
-                          <p class="text-[10px] font-semibold uppercase tracking-[0.06em] text-emerald-700">
-                            Sesudah (new_data)
+
+                        <span class="hidden shrink-0 items-center justify-center text-zinc-400 md:inline-flex" aria-hidden="true">
+                          <mnk-icon name="arrow-right" size="xs" />
+                        </span>
+
+                        <div class="flex-1 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+                          <p class="text-[10px] font-medium uppercase tracking-[0.06em] text-emerald-700">
+                            Sesudah
                           </p>
-                          <pre class="mt-1 overflow-x-auto font-mono text-[11px] leading-4 text-emerald-700">{{ formatPayload(log.new_data) }}</pre>
+                          <dl class="mt-1.5 space-y-1 text-xs text-emerald-700">
+                            @for (entry of formatDiffEntries(log.new_data); track entry.label) {
+                              <div class="flex items-baseline justify-between gap-2">
+                                <dt class="opacity-80">{{ entry.label }}</dt>
+                                <dd [class]="entry.mono ? 'font-mono' : 'fintech-number'" class="font-medium">
+                                  {{ entry.value }}
+                                </dd>
+                              </div>
+                            }
+                          </dl>
                         </div>
                       </div>
                     </td>
-                    <td class="px-4 py-4 text-xs font-medium text-zinc-700 sm:px-6">
-                      {{ log.table_name }}
+                    <td class="px-4 py-4 text-xs font-medium text-emerald-700 sm:px-6">
+                      {{ categoryLabel(log.table_name) }}
                     </td>
                   </tr>
                 } @empty {
@@ -163,6 +186,7 @@ export class AdminAuditLogsPageComponent implements OnInit {
 
   protected readonly pageSize = 10;
   protected readonly formatTime = formatDateTimeWib;
+  protected readonly initials = getInitials;
 
   protected readonly viewState = signal<ScreenDataState>('loading');
   protected readonly retrying = signal(false);
@@ -191,22 +215,21 @@ export class AdminAuditLogsPageComponent implements OnInit {
     return this.filteredLogs().slice(start, start + this.pageSize);
   });
 
+  private readonly reloadTracker = createProfileReloadTracker(this.authService, () => {
+    void this.loadAuditLogs();
+  });
+
   ngOnInit(): void {
     this.layoutContext.setPageMeta(
       [{ label: 'Admin', route: '/admin/dashboard' }, { label: 'Audit Log' }],
       'Audit Log',
       null,
     );
+    this.reloadTracker.markInit(this.authService.profile()?.id ?? null);
     void this.loadAuditLogs();
   }
 
   protected async loadAuditLogs(isRetry = false): Promise<void> {
-    const companyId = this.authService.profile()?.company_id;
-    if (!companyId) {
-      this.viewState.set('error');
-      return;
-    }
-
     if (isRetry) {
       this.retrying.set(true);
     } else {
@@ -214,6 +237,15 @@ export class AdminAuditLogsPageComponent implements OnInit {
     }
 
     try {
+      const profile =
+        getMatchedProfileSnapshot(this.authService) ?? (await resolveAuthProfileForPage(this.authService));
+      this.reloadTracker.markLoaded(profile?.id ?? null);
+      const companyId = profile?.company_id;
+      if (!companyId) {
+        this.viewState.set('error');
+        return;
+      }
+
       const logs = await this.adminData.getAuditLogs(companyId);
       this.logs.set(logs);
       this.viewState.set(logs.length === 0 ? 'empty' : 'ready');
@@ -233,6 +265,69 @@ export class AdminAuditLogsPageComponent implements OnInit {
     if (log.action === 'PAYROLL_PAID') return 'Mengunci siklus payroll menjadi Paid';
     if (log.action === 'INSERT') return `Menambahkan baris baru pada ${log.table_name}`;
     return `Memperbarui data sensitif pada ${log.table_name}`;
+  }
+
+  protected actorLabel(log: AuditLog): string {
+    const profile = this.authService.profile();
+    if (profile && log.actor_id === profile.id) {
+      return profile.full_name || 'Company Admin';
+    }
+    return `Admin ${log.actor_id.slice(0, 6).toUpperCase()}`;
+  }
+
+  protected categoryLabel(tableName: string): string {
+    if (tableName === 'employees') return 'Karyawan';
+    if (tableName === 'payroll_runs') return 'Payroll';
+    if (tableName === 'reimbursements') return 'Reimbursement';
+    return tableName;
+  }
+
+  protected formatDiffEntries(
+    data: Record<string, unknown> | null,
+  ): { label: string; value: string; mono: boolean }[] {
+    if (!data || Object.keys(data).length === 0) {
+      return [{ label: 'Status', value: 'Belum tercatat / Kosong', mono: false }];
+    }
+
+    const labelMap: Record<string, string> = {
+      base_salary: 'Gaji Pokok',
+      fixed_allowance: 'Tunjangan Tetap',
+      fixed_deduction: 'Potongan Tetap',
+      bank_name: 'Bank',
+      bank_account_number: 'Rekening Bank',
+      status: 'Status',
+      total_disbursed: 'Total Dibayarkan',
+      overtime_bonus: 'Lembur & Bonus',
+      other_deductions: 'Potongan Lain',
+      net_salary: 'Take Home Pay',
+      amount: 'Nominal',
+    };
+
+    const moneyKeys = new Set([
+      'base_salary',
+      'fixed_allowance',
+      'fixed_deduction',
+      'total_disbursed',
+      'overtime_bonus',
+      'other_deductions',
+      'net_salary',
+      'amount',
+    ]);
+
+    return Object.entries(data).map(([key, raw]) => {
+      const label = labelMap[key] ?? key;
+      if (moneyKeys.has(key) && typeof raw === 'number') {
+        return { label, value: formatRupiah(raw), mono: false };
+      }
+      if (key.includes('account') || key === 'ref_number') {
+        return { label, value: String(raw ?? '—'), mono: true };
+      }
+      return {
+        label,
+        value: raw === null || raw === undefined ? '—' : String(raw),
+        mono: false,
+      };
+    });
   }
 
   protected formatPayload(data: Record<string, unknown> | null): string {

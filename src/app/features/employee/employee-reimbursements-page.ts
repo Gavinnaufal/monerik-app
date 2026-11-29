@@ -1,7 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Reimbursement, ReimbursementStatus } from '../../core/models/database.types';
-import { AuthService } from '../../core/services/auth.service';
+import {
+  AuthService,
+  createProfileReloadTracker,
+  getMatchedProfileSnapshot,
+  resolveAuthProfileForPage,
+} from '../../core/services/auth.service';
 import {
   EmployeePortalDataService,
   EmployeeProfileWithDepartment,
@@ -12,6 +17,7 @@ import { ButtonDirective } from '../../shared/ui/button/button';
 import { FileDropzoneComponent } from '../../shared/ui/file-dropzone/file-dropzone';
 import { IconComponent } from '../../shared/ui/icon/icon';
 import { ModalComponent } from '../../shared/ui/modal/modal';
+import { RupiahInputDirective } from '../../shared/ui/rupiah-input/rupiah-input.directive';
 import { ScreenDataState, StateContainerComponent } from '../../shared/ui/state-container/state-container';
 import { SegmentedTabItem, SegmentedTabsComponent } from '../../shared/ui/segmented-tabs/segmented-tabs';
 import { StatusChipComponent } from '../../shared/ui/status-chip/status-chip';
@@ -40,6 +46,7 @@ type ClaimFilterValue = 'all' | ReimbursementStatus;
     FileDropzoneComponent,
     IconComponent,
     ModalComponent,
+    RupiahInputDirective,
     SegmentedTabsComponent,
     StateContainerComponent,
     StatusChipComponent,
@@ -48,14 +55,9 @@ type ClaimFilterValue = 'all' | ReimbursementStatus;
   template: `
     <div class="space-y-6">
       <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 class="text-xl font-semibold tracking-tight text-zinc-950 sm:text-2xl">
-            Reimbursement Saya
-          </h1>
-          <p class="mt-0.5 text-xs text-zinc-600 sm:text-sm">
-            Ajukan klaim biaya operasional beserta foto struk. Klaim disetujui otomatis masuk ke slip gaji berjalan.
-          </p>
-        </div>
+        <h1 class="text-xl font-medium tracking-[-0.01em] text-zinc-950 sm:text-2xl">
+          Reimbursement Saya
+        </h1>
 
         <div class="inline-flex h-10 items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3.5 text-xs font-medium text-zinc-950">
           <mnk-icon name="calendar" size="sm" class="text-emerald-600" />
@@ -99,24 +101,31 @@ type ClaimFilterValue = 'all' | ReimbursementStatus;
               </select>
             </div>
 
-            <!-- Currency Input with Rp Prefix matching FigCraft 1400 & 9292 -->
+            <!-- Currency Input with auto Rupiah formatting -->
             <div>
               <label for="clm-amount" class="block text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-600">
-                NOMINAL PENGAJUAN (IDR) <span class="text-red-600">*</span>
+                NOMINAL PENGAJUAN <span class="text-red-600">*</span>
               </label>
-              <div class="mt-1.5 flex h-11 overflow-hidden rounded-lg border border-zinc-200 bg-white focus-within:border-emerald-600">
-                <span class="inline-flex w-12 shrink-0 items-center justify-center border-r border-zinc-200 bg-zinc-100 text-[13px] font-medium text-zinc-600">
-                  Rp
-                </span>
-                <input
-                  id="clm-amount"
-                  type="number"
-                  min="1000"
-                  formControlName="amount"
-                  placeholder="385000"
-                  class="h-full w-full bg-white px-3 text-right font-mono tabular-nums text-sm font-medium text-zinc-950 focus:outline-none"
-                />
-              </div>
+              <input
+                id="clm-amount"
+                type="text"
+                inputmode="numeric"
+                mnkRupiahInput
+                formControlName="amount"
+                placeholder="Rp 0"
+                [attr.aria-invalid]="claimForm.controls.amount.invalid && claimForm.controls.amount.touched"
+                [class]="
+                  claimForm.controls.amount.invalid && claimForm.controls.amount.touched
+                    ? 'border-red-500 focus:border-red-600'
+                    : 'border-zinc-200 focus:border-emerald-600'
+                "
+                class="fintech-number mt-1.5 block h-11 w-full rounded-lg border bg-white px-3 text-right text-sm font-medium text-zinc-950 focus:outline-none"
+              />
+              @if (claimForm.controls.amount.invalid && claimForm.controls.amount.touched) {
+                <p role="alert" class="mt-1 text-xs text-red-700">
+                  Nominal klaim minimal Rp 1.000.
+                </p>
+              }
             </div>
 
             <!-- File Dropzone matching FigCraft FileUpload/Dropzone/Default (1520) -->
@@ -148,14 +157,14 @@ type ClaimFilterValue = 'all' | ReimbursementStatus;
           </form>
         </section>
 
-        <!-- Right: KPI Row + History & 4-Step Timeline (FigCraft 9292 & 1712) -->
+        <!-- Right: KPI Row + History & Single Selected Claim Timeline (FigCraft 9292 & 1712) -->
         <section class="space-y-4 lg:col-span-7">
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <article class="rounded-xl border border-zinc-200 bg-white p-4">
               <p class="text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500">
                 DISETUJUI &amp; DIBAYAR
               </p>
-              <p class="mt-1 font-mono tabular-nums text-lg font-medium text-emerald-700">
+              <p class="fintech-number mt-1 text-lg font-medium text-emerald-700">
                 {{ approvedCount() }} Klaim
               </p>
             </article>
@@ -163,15 +172,15 @@ type ClaimFilterValue = 'all' | ReimbursementStatus;
               <p class="text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500">
                 MENUNGGU VERIFIKASI
               </p>
-              <p class="mt-1 font-mono tabular-nums text-lg font-medium text-amber-700">
+              <p class="fintech-number mt-1 text-lg font-medium text-amber-700">
                 {{ pendingCount() }} Klaim
               </p>
             </article>
             <article class="rounded-xl border border-zinc-200 bg-white p-4">
               <p class="text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500">
-                DITOLAK / PERBAIKAN
+                PERLU PERBAIKAN / DITOLAK
               </p>
-              <p class="mt-1 font-mono tabular-nums text-lg font-medium text-red-700">
+              <p class="fintech-number mt-1 text-lg font-medium text-red-700">
                 {{ rejectedCount() }} Klaim
               </p>
             </article>
@@ -179,7 +188,7 @@ type ClaimFilterValue = 'all' | ReimbursementStatus;
 
           <div class="rounded-xl border border-zinc-200 bg-white p-5">
             <div class="flex flex-col justify-between gap-3 border-b border-zinc-200 pb-4 sm:flex-row sm:items-center">
-              <h2 class="text-lg font-medium text-zinc-950">Riwayat &amp; Status Klaim</h2>
+              <h2 class="text-base font-medium text-zinc-950">Riwayat &amp; Status Klaim</h2>
               <mnk-segmented-tabs
                 [items]="filterTabs"
                 [activeValue]="statusFilter()"
@@ -202,101 +211,123 @@ type ClaimFilterValue = 'all' | ReimbursementStatus;
                 (emptyAction)="loadClaims(true)"
                 (retry)="loadClaims(true)"
               >
-                <div class="space-y-4">
+                <div class="space-y-2.5">
                   @for (claim of filteredClaims(); track claim.id) {
-                    <article class="rounded-xl border border-zinc-200 bg-zinc-50/40 p-4">
-                      <div class="flex flex-wrap items-start justify-between gap-2">
-                        <div>
-                          <h3 class="text-sm font-medium text-zinc-950">{{ claim.title }}</h3>
-                          <p class="mt-0.5 text-xs text-zinc-600">{{ claim.category }}</p>
+                    <button
+                      type="button"
+                      (click)="selectedClaimId.set(claim.id)"
+                      [class]="
+                        activeClaim()?.id === claim.id
+                          ? 'border-zinc-950 bg-zinc-50/70'
+                          : 'border-zinc-200 bg-white hover:bg-zinc-50'
+                      "
+                      class="w-full rounded-xl border p-3.5 text-left transition-colors"
+                    >
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="min-w-0">
+                          <div class="flex items-center gap-2">
+                            <span class="font-mono text-[11px] text-zinc-400">
+                              {{ claim.id.slice(0, 8).toUpperCase() }}
+                            </span>
+                            <h3 class="truncate text-sm font-medium text-zinc-950">{{ claim.title }}</h3>
+                          </div>
+                          <p class="mt-0.5 text-xs text-zinc-500">
+                            {{ formatDate(claim.created_at) }} &middot; {{ claim.category }}
+                          </p>
                         </div>
-                        <mnk-status-chip [status]="claim.status" />
-                      </div>
 
-                      <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 pb-3">
-                        <p class="font-mono tabular-nums text-lg font-semibold text-zinc-950">
-                          {{ formatRupiah(claim.amount) }}
-                        </p>
-                        <div class="flex items-center gap-3 text-xs text-zinc-500">
-                          <span>{{ formatDate(claim.created_at) }}</span>
-                          @if (claim.receipt_url) {
-                            <button
-                              type="button"
-                              mnkBtn="secondary"
-                              size="sm"
-                              (click)="openReceiptModal(claim)"
-                            >
-                              <mnk-icon name="eye" size="xs" />
-                              <span>Lihat Struk</span>
-                            </button>
-                          }
+                        <div class="flex items-center gap-3">
+                          <span class="fintech-number text-sm font-medium text-zinc-950">
+                            {{ formatRupiah(claim.amount) }}
+                          </span>
+                          <mnk-status-chip [status]="claim.status" />
                         </div>
                       </div>
-
-                      <!-- 4-Step Vertical/Compact Timeline matching FigCraft 1712 -->
-                      <div class="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-                        <div class="flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-emerald-700">
-                          <mnk-icon name="check-circle" size="xs" class="text-emerald-600" />
-                          <span>Diajukan</span>
-                        </div>
-                        <div
-                          [class]="
-                            claim.status !== 'pending'
-                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                              : 'border-amber-200 bg-amber-50 text-amber-700'
-                          "
-                          class="flex items-center gap-1.5 rounded-md border px-2.5 py-1.5"
-                        >
-                          <mnk-icon
-                            [name]="claim.status !== 'pending' ? 'check-circle' : 'clock'"
-                            size="xs"
-                          />
-                          <span>Ditinjau HR</span>
-                        </div>
-                        <div
-                          [class]="
-                            claim.status === 'rejected'
-                              ? 'border-red-200 bg-red-50 text-red-700'
-                              : claim.status === 'approved' || claim.status === 'paid'
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                : 'border-zinc-200 bg-white text-zinc-500'
-                          "
-                          class="flex items-center gap-1.5 rounded-md border px-2.5 py-1.5"
-                        >
-                          <mnk-icon
-                            [name]="
-                              claim.status === 'rejected'
-                                ? 'times-circle'
-                                : claim.status === 'approved' || claim.status === 'paid'
-                                  ? 'check-circle'
-                                  : 'clock'
-                            "
-                            size="xs"
-                          />
-                          <span>{{ claim.status === 'rejected' ? 'Ditolak' : 'Disetujui' }}</span>
-                        </div>
-                        <div
-                          [class]="
-                            claim.status === 'paid'
-                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                              : 'border-zinc-200 bg-white text-zinc-500'
-                          "
-                          class="flex items-center gap-1.5 rounded-md border px-2.5 py-1.5"
-                        >
-                          <mnk-icon
-                            [name]="claim.status === 'paid' ? 'check-circle' : 'clock'"
-                            size="xs"
-                          />
-                          <span>{{ claim.status === 'paid' ? 'Dibayar' : 'Payroll' }}</span>
-                        </div>
-                      </div>
-                    </article>
+                    </button>
                   } @empty {
                     <p class="py-8 text-center text-xs text-zinc-500">
                       Tidak ada klaim dengan status ini.
                     </p>
                   }
                 </div>
+
+                @if (activeClaim(); as detail) {
+                  <div class="mt-5 border-t border-zinc-200 pt-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <p class="text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500">
+                        PROGRES VERIFIKASI &bull; {{ detail.title }}
+                      </p>
+                      @if (detail.receipt_url) {
+                        <button
+                          type="button"
+                          mnkBtn="secondary"
+                          size="sm"
+                          (click)="openReceiptModal(detail)"
+                        >
+                          <mnk-icon name="eye" size="xs" />
+                          <span>Lihat Struk</span>
+                        </button>
+                      }
+                    </div>
+
+                    <div class="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                      <div class="flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-emerald-700">
+                        <mnk-icon name="check-circle" size="xs" class="text-emerald-600" />
+                        <span>Diajukan</span>
+                      </div>
+                      <div
+                        [class]="
+                          detail.status !== 'pending'
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                            : 'border-amber-200 bg-amber-50 text-amber-700'
+                        "
+                        class="flex items-center gap-1.5 rounded-md border px-2.5 py-1.5"
+                      >
+                        <mnk-icon
+                          [name]="detail.status !== 'pending' ? 'check-circle' : 'clock'"
+                          size="xs"
+                        />
+                        <span>Ditinjau HR</span>
+                      </div>
+                      <div
+                        [class]="
+                          detail.status === 'rejected'
+                            ? 'border-red-200 bg-red-50 text-red-700'
+                            : detail.status === 'approved' || detail.status === 'paid'
+                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                              : 'border-zinc-200 bg-white text-zinc-500'
+                        "
+                        class="flex items-center gap-1.5 rounded-md border px-2.5 py-1.5"
+                      >
+                        <mnk-icon
+                          [name]="
+                            detail.status === 'rejected'
+                              ? 'times-circle'
+                              : detail.status === 'approved' || detail.status === 'paid'
+                                ? 'check-circle'
+                                : 'clock'
+                          "
+                          size="xs"
+                        />
+                        <span>{{ detail.status === 'rejected' ? 'Ditolak' : 'Disetujui' }}</span>
+                      </div>
+                      <div
+                        [class]="
+                          detail.status === 'paid'
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                            : 'border-zinc-200 bg-white text-zinc-500'
+                        "
+                        class="flex items-center gap-1.5 rounded-md border px-2.5 py-1.5"
+                      >
+                        <mnk-icon
+                          [name]="detail.status === 'paid' ? 'check-circle' : 'clock'"
+                          size="xs"
+                        />
+                        <span>{{ detail.status === 'paid' ? 'Dibayar' : 'Payroll' }}</span>
+                      </div>
+                    </div>
+                  </div>
+                }
               </mnk-state-container>
             </div>
           </div>
@@ -354,6 +385,7 @@ export class EmployeeReimbursementsPageComponent implements OnInit {
 
   protected readonly employee = signal<EmployeeProfileWithDepartment | null>(null);
   protected readonly claims = signal<Reimbursement[]>([]);
+  protected readonly selectedClaimId = signal<string | null>(null);
   protected readonly selectedFile = signal<File | null>(null);
 
   protected readonly receiptModalOpen = signal(false);
@@ -379,10 +411,20 @@ export class EmployeeReimbursementsPageComponent implements OnInit {
     return this.claims().filter((c) => c.status === filter);
   });
 
+  protected readonly activeClaim = computed<Reimbursement | null>(() => {
+    const list = this.filteredClaims();
+    const id = this.selectedClaimId();
+    return list.find((c) => c.id === id) ?? list[0] ?? null;
+  });
+
   protected readonly claimForm = this.fb.nonNullable.group({
     title: ['', [Validators.required, Validators.minLength(4)]],
     category: ['Transport Klien', [Validators.required]],
     amount: [0, [Validators.required, Validators.min(1000)]],
+  });
+
+  private readonly reloadTracker = createProfileReloadTracker(this.authService, () => {
+    void this.loadClaims();
   });
 
   ngOnInit(): void {
@@ -391,16 +433,11 @@ export class EmployeeReimbursementsPageComponent implements OnInit {
       'Reimbursement',
       null,
     );
+    this.reloadTracker.markInit(this.authService.profile()?.id ?? null);
     void this.loadClaims();
   }
 
   protected async loadClaims(isRetry = false): Promise<void> {
-    const profileId = this.authService.profile()?.id;
-    if (!profileId) {
-      this.viewState.set('error');
-      return;
-    }
-
     if (isRetry) {
       this.retrying.set(true);
     } else {
@@ -408,7 +445,19 @@ export class EmployeeReimbursementsPageComponent implements OnInit {
     }
 
     try {
-      const emp = await this.empData.getOwnEmployeeProfile(profileId);
+      const profile =
+        getMatchedProfileSnapshot(this.authService) ?? (await resolveAuthProfileForPage(this.authService));
+      this.reloadTracker.markLoaded(profile?.id ?? null);
+      const profileId = profile?.id;
+      if (!profileId) {
+        this.viewState.set('error');
+        return;
+      }
+
+      const [emp, list] = await Promise.all([
+        this.empData.getOwnEmployeeProfile(profileId, isRetry),
+        this.empData.getOwnReimbursements(),
+      ]);
       this.employee.set(emp);
       if (!emp) {
         this.claims.set([]);
@@ -416,7 +465,6 @@ export class EmployeeReimbursementsPageComponent implements OnInit {
         return;
       }
 
-      const list = await this.empData.getOwnReimbursements(emp.id);
       this.claims.set(list);
       this.viewState.set(list.length === 0 ? 'empty' : 'ready');
 

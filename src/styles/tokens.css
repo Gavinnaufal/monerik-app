@@ -140,10 +140,10 @@
   --overlay-scrim: rgba(9, 9, 11, 0.5);
 
   /* ------------------------------------------------------------------------
-     3. TYPOGRAPHY TOKENS (Plus Jakarta Sans + JetBrains Mono)
+     3. TYPOGRAPHY TOKENS (Hanken Grotesk + IBM Plex Mono — Figcraft Variables)
      ------------------------------------------------------------------------ */
-  --font-sans: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: 'Hanken Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* ------------------------------------------------------------------------
      4. SPACING, RADIUS, STROKE & ELEVATION (4/8pt Grid)
@@ -269,8 +269,10 @@
 /* --------------------------------------------------------------------------
    5. TYPOGRAPHY & TABULAR NUMERIC UTILITY CLASSES
    -------------------------------------------------------------------------- */
+.fintech-number,
 .tabular-nums,
 .mnk-tabular-nums {
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1;
 }
@@ -382,7 +384,7 @@
 }
 
 .mnk-num-table {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 0.875rem;
   line-height: 1.25rem;
   font-weight: 400;
@@ -392,7 +394,7 @@
 }
 
 .mnk-num-table-thp {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 0.875rem;
   line-height: 1.25rem;
   font-weight: 600;

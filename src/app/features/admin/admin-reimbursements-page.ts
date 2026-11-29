@@ -1,6 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { AuthService } from '../../core/services/auth.service';
+import {
+  AuthService,
+  createProfileReloadTracker,
+  getMatchedProfileSnapshot,
+  resolveAuthProfileForPage,
+} from '../../core/services/auth.service';
 import {
   CompanyAdminDataService,
   ReimbursementWithEmployee,
@@ -34,14 +39,9 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-6">
-      <div>
-        <h1 class="text-xl font-semibold tracking-tight text-zinc-950 sm:text-2xl">
-          Verifikasi Klaim Reimbursement
-        </h1>
-        <p class="mt-1 text-sm text-zinc-600">
-          Periksa bukti struk dari storage privat sebelum menyetujui klaim agar otomatis masuk ke siklus gaji berjalan.
-        </p>
-      </div>
+      <h1 class="text-xl font-medium tracking-[-0.01em] text-zinc-950 sm:text-2xl">
+        Verifikasi Klaim Reimbursement
+      </h1>
 
       <mnk-state-container
         [state]="viewState()"
@@ -60,7 +60,7 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
           <!-- Left: Queue Panel (FigCraft 9962) -->
           <section class="rounded-xl border border-zinc-200 bg-white lg:col-span-4">
             <div class="border-b border-zinc-200 p-4">
-              <h2 class="text-base font-semibold text-zinc-950">Antrean Klaim</h2>
+              <h2 class="text-base font-medium text-zinc-950">Antrean Klaim</h2>
               <div class="mt-3">
                 <mnk-segmented-tabs
                   [items]="filterTabs"
@@ -78,25 +78,31 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
                   (click)="selectClaim(claim)"
                   [class]="
                     selectedClaim()?.id === claim.id
-                      ? 'border-zinc-950 bg-zinc-100/80'
+                      ? 'border-zinc-950 bg-zinc-50'
                       : 'border-zinc-200 bg-white hover:bg-zinc-50'
                   "
                   class="w-full rounded-lg border p-3.5 text-left transition-colors"
                 >
                   <div class="flex items-start justify-between gap-2">
-                    <p class="truncate text-sm font-semibold text-zinc-950">
-                      {{ claim.employees?.full_name ?? 'Karyawan' }}
-                    </p>
-                    <mnk-status-chip [status]="claim.status" />
-                  </div>
-                  <p class="mt-1 truncate text-xs text-zinc-600">
-                    {{ claim.title }} &middot; {{ claim.category }}
-                  </p>
-                  <div class="mt-2 flex items-center justify-between text-xs">
-                    <span class="font-mono tabular-nums font-semibold text-zinc-950">
+                    <div class="min-w-0">
+                      <p class="truncate text-sm font-medium text-zinc-950">
+                        {{ claim.employees?.full_name ?? 'Karyawan' }}
+                      </p>
+                      <p class="truncate text-xs text-zinc-500">
+                        {{ claim.employees?.departments?.name ?? 'Umum' }}
+                      </p>
+                    </div>
+                    <span class="fintech-number shrink-0 text-sm font-medium text-zinc-950">
                       {{ formatRupiah(claim.amount) }}
                     </span>
-                    <span class="text-zinc-500">{{ formatDate(claim.created_at) }}</span>
+                  </div>
+                  <div class="mt-2.5 flex items-center justify-between gap-2 text-xs">
+                    <span class="truncate text-zinc-600">{{ claim.title }}</span>
+                    @if (claim.status === 'pending') {
+                      <span class="shrink-0 text-zinc-500">{{ formatDate(claim.created_at) }}</span>
+                    } @else {
+                      <mnk-status-chip [status]="claim.status" />
+                    }
                   </div>
                 </button>
               } @empty {
@@ -119,12 +125,12 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
                 </div>
 
                 <div>
-                  <h2 class="text-lg font-semibold text-zinc-950">{{ claim.title }}</h2>
+                  <h2 class="text-lg font-medium text-zinc-950">{{ claim.title }}</h2>
                   <div class="mt-3 rounded-lg border border-zinc-200 bg-zinc-50 p-4">
                     <p class="text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500">
-                      Nominal Klaim
+                      Nominal Pengajuan
                     </p>
-                    <p class="mt-1 font-mono tabular-nums text-2xl font-semibold text-zinc-950">
+                    <p class="fintech-number mt-1 text-2xl font-medium text-zinc-950">
                       {{ formatRupiah(claim.amount) }}
                     </p>
                   </div>
@@ -163,11 +169,54 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
                   </div>
                 </dl>
 
-                <div class="rounded-lg border border-zinc-200 bg-zinc-50 p-3.5">
+                <!-- 4-Step Vertical Status Timeline (FigCraft 9577) -->
+                <div class="border-t border-zinc-200 pt-4">
                   <p class="text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500">
-                    Judul / Keterangan Klaim (title)
+                    RIWAYAT STATUS
                   </p>
-                  <p class="mt-1 text-sm leading-5 text-zinc-700">{{ claim.title }}</p>
+                  <ol class="mt-3 space-y-3 border-l border-zinc-200 pl-4 text-xs">
+                    <li class="relative">
+                      <span class="absolute top-1 -left-[21px] h-2.5 w-2.5 rounded-full bg-emerald-600 ring-2 ring-white" aria-hidden="true"></span>
+                      <p class="font-medium text-zinc-950">Klaim diajukan karyawan</p>
+                      <p class="text-zinc-500">{{ formatDate(claim.created_at) }}</p>
+                    </li>
+                    <li class="relative">
+                      <span class="absolute top-1 -left-[21px] h-2.5 w-2.5 rounded-full bg-emerald-600 ring-2 ring-white" aria-hidden="true"></span>
+                      <p class="font-medium text-zinc-950">Berkas &amp; lampiran struk terunggah</p>
+                    </li>
+                    <li class="relative">
+                      <span
+                        [class]="
+                          claim.status === 'rejected'
+                            ? 'bg-red-600'
+                            : claim.status === 'pending'
+                              ? 'bg-amber-500'
+                              : 'bg-emerald-600'
+                        "
+                        class="absolute top-1 -left-[21px] h-2.5 w-2.5 rounded-full ring-2 ring-white"
+                        aria-hidden="true"
+                      ></span>
+                      <p class="font-medium text-zinc-950">
+                        {{
+                          claim.status === 'pending'
+                            ? 'Menunggu verifikasi HR Admin'
+                            : claim.status === 'rejected'
+                              ? 'Ditolak oleh HR Admin'
+                              : 'Disetujui oleh HR Admin'
+                        }}
+                      </p>
+                    </li>
+                    <li class="relative">
+                      <span
+                        [class]="claim.status === 'paid' ? 'bg-emerald-600' : 'bg-zinc-300'"
+                        class="absolute top-1 -left-[21px] h-2.5 w-2.5 rounded-full ring-2 ring-white"
+                        aria-hidden="true"
+                      ></span>
+                      <p [class]="claim.status === 'paid' ? 'text-zinc-950' : 'text-zinc-500'" class="font-medium">
+                        {{ claim.status === 'paid' ? 'Dibayarkan pada siklus gaji' : 'Masuk perhitungan payroll' }}
+                      </p>
+                    </li>
+                  </ol>
                 </div>
               </div>
 
@@ -202,9 +251,9 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
             <!-- Right: Receipt Viewer Panel (FigCraft 10035) -->
             <section class="flex flex-col justify-between rounded-xl border border-zinc-200 bg-white lg:col-span-4">
               <div class="border-b border-zinc-200 p-4">
-                <h2 class="text-sm font-semibold text-zinc-950">Bukti Struk (Private Storage)</h2>
+                <h2 class="text-sm font-semibold text-zinc-950">Bukti Struk</h2>
                 <p class="mt-0.5 truncate font-mono text-[11px] text-zinc-500">
-                  {{ claim.receipt_url }} &bull; Signed URL 15m
+                  {{ claim.receipt_url }}
                 </p>
               </div>
 
@@ -246,13 +295,25 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  (click)="rotateReceipt()"
-                  class="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 font-medium text-zinc-700 hover:bg-zinc-100"
-                >
-                  Putar 90&deg;
-                </button>
+                <div class="flex items-center gap-2">
+                  <button
+                    type="button"
+                    (click)="rotateReceipt()"
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 font-medium text-zinc-700 hover:bg-zinc-100"
+                  >
+                    <mnk-icon name="refresh" size="xs" />
+                    <span>Putar</span>
+                  </button>
+                  <button
+                    type="button"
+                    [disabled]="!receiptUrl()"
+                    (click)="fullscreenReceiptOpen.set(true)"
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50"
+                  >
+                    <mnk-icon name="external-link" size="xs" />
+                    <span>Layar Penuh</span>
+                  </button>
+                </div>
               </div>
             </section>
           }
@@ -264,7 +325,6 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
     <mnk-modal
       [open]="rejectModalOpen()"
       title="Tolak Klaim Reimbursement"
-      subtitle="Tuliskan catatan konfirmasi penolakan sebelum mengubah status menjadi Rejected."
       (closed)="rejectModalOpen.set(false)"
     >
       <div class="space-y-4">
@@ -275,7 +335,8 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
           <textarea
             id="reject-reason"
             rows="3"
-            [(ngModel)]="rejectionNoteInput"
+            [ngModel]="rejectionNoteInput()"
+            (ngModelChange)="rejectionNoteInput.set($event)"
             placeholder="Foto struk buram & tanggal transaksi terpotong."
             class="mt-1.5 block w-full rounded-lg border border-zinc-200 bg-white p-3 text-sm text-zinc-950 focus:border-emerald-600 focus:outline-none"
           ></textarea>
@@ -291,11 +352,66 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
           </button>
           <button
             type="button"
-            [disabled]="acting() || !rejectionNoteInput.trim()"
+            [disabled]="acting() || !rejectionNoteInput().trim()"
             (click)="submitRejection()"
             class="inline-flex min-h-10 items-center rounded-lg bg-red-700 px-4 text-sm font-medium text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {{ acting() ? 'Menolak...' : 'Konfirmasi Penolakan' }}
+          </button>
+        </div>
+      </div>
+    </mnk-modal>
+
+    <!-- Modal Layar Penuh Struk (FigCraft 9577) -->
+    <mnk-modal
+      [open]="fullscreenReceiptOpen()"
+      title="Pratinjau Struk Layar Penuh"
+      [subtitle]="selectedClaim()?.title ?? ''"
+      maxWidthClass="max-w-4xl"
+      (closed)="fullscreenReceiptOpen.set(false)"
+    >
+      <div class="space-y-4">
+        <div class="flex min-h-[420px] max-h-[70vh] items-center justify-center overflow-auto rounded-xl border border-zinc-200 bg-zinc-100 p-4">
+          @if (receiptUrl()) {
+            <img
+              [src]="receiptUrl()!"
+              alt="Foto bukti struk layar penuh"
+              [style.transform]="'scale(' + receiptZoom() + ') rotate(' + receiptRotation() + 'deg)'"
+              class="max-h-[62vh] w-auto rounded-lg border border-zinc-200 bg-white object-contain transition-transform"
+            />
+          } @else {
+            <p class="text-xs text-zinc-500">Pratinjau struk belum tersedia.</p>
+          }
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-1.5">
+            <button
+              type="button"
+              (click)="adjustZoom(-0.2)"
+              class="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 font-medium text-zinc-700 hover:bg-zinc-100"
+            >
+              &minus;
+            </button>
+            <span class="fintech-number text-zinc-600">{{ Math.round(receiptZoom() * 100) }}%</span>
+            <button
+              type="button"
+              (click)="adjustZoom(0.2)"
+              class="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 font-medium text-zinc-700 hover:bg-zinc-100"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              (click)="rotateReceipt()"
+              class="ml-2 inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 font-medium text-zinc-700 hover:bg-zinc-100"
+            >
+              <mnk-icon name="refresh" size="xs" />
+              <span>Putar 90&deg;</span>
+            </button>
+          </div>
+          <button type="button" mnkBtn="primary" size="sm" (click)="fullscreenReceiptOpen.set(false)">
+            Tutup
           </button>
         </div>
       </div>
@@ -334,12 +450,17 @@ export class AdminReimbursementsPageComponent implements OnInit {
   protected readonly receiptRotation = signal(0);
 
   protected readonly rejectModalOpen = signal(false);
-  protected rejectionNoteInput = '';
+  protected readonly fullscreenReceiptOpen = signal(false);
+  protected readonly rejectionNoteInput = signal('');
 
   protected readonly filteredClaims = computed(() => {
     const f = this.statusFilter();
     if (f === 'all') return this.claims();
     return this.claims().filter((c) => c.status === f);
+  });
+
+  private readonly reloadTracker = createProfileReloadTracker(this.authService, () => {
+    void this.loadClaims();
   });
 
   ngOnInit(): void {
@@ -348,16 +469,11 @@ export class AdminReimbursementsPageComponent implements OnInit {
       'Reimbursement',
       null,
     );
+    this.reloadTracker.markInit(this.authService.profile()?.id ?? null);
     void this.loadClaims();
   }
 
   protected async loadClaims(isRetry = false): Promise<void> {
-    const companyId = this.authService.profile()?.company_id;
-    if (!companyId) {
-      this.viewState.set('error');
-      return;
-    }
-
     if (isRetry) {
       this.retrying.set(true);
     } else {
@@ -365,6 +481,15 @@ export class AdminReimbursementsPageComponent implements OnInit {
     }
 
     try {
+      const profile =
+        getMatchedProfileSnapshot(this.authService) ?? (await resolveAuthProfileForPage(this.authService));
+      this.reloadTracker.markLoaded(profile?.id ?? null);
+      const companyId = profile?.company_id;
+      if (!companyId) {
+        this.viewState.set('error');
+        return;
+      }
+
       const claims = await this.adminData.getReimbursements(companyId);
       this.claims.set(claims);
       this.layoutContext.pendingReimbursementCount.set(
@@ -442,14 +567,14 @@ export class AdminReimbursementsPageComponent implements OnInit {
   }
 
   protected openRejectModal(): void {
-    this.rejectionNoteInput = '';
+    this.rejectionNoteInput.set('');
     this.rejectModalOpen.set(true);
   }
 
   protected async submitRejection(): Promise<void> {
     const claim = this.selectedClaim();
     const reviewerId = this.authService.profile()?.id ?? null;
-    if (!claim || !this.rejectionNoteInput.trim()) return;
+    if (!claim || !this.rejectionNoteInput().trim()) return;
 
     this.acting.set(true);
     try {

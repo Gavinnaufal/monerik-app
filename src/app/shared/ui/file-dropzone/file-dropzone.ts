@@ -35,9 +35,11 @@ import { IconComponent } from '../icon/icon';
       <p class="mt-2.5 text-sm font-medium text-emerald-700">
         {{ title() }}
       </p>
-      <p class="mt-1 text-[13px] text-zinc-600">
-        {{ subtitle() }}
-      </p>
+      @if (subtitle()) {
+        <p class="mt-1 text-[13px] text-zinc-600">
+          {{ subtitle() }}
+        </p>
+      }
 
       @if (fileName()) {
         <div class="relative z-10 mt-3 inline-flex max-w-full items-center gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-950">
@@ -60,7 +62,7 @@ export class FileDropzoneComponent {
   readonly inputId = input<string>('mnk-file-upload');
   readonly accept = input<string>('image/jpeg,image/png,image/webp,application/pdf');
   readonly title = input<string>('Unggah Foto Struk / Tarik File ke Sini');
-  readonly subtitle = input<string>('JPG, PNG, WebP atau PDF • Maks. 5 MB • Bucket privat');
+  readonly subtitle = input<string>('');
   readonly fileName = input<string>('');
   readonly fileSelected = output<File | null>();
 

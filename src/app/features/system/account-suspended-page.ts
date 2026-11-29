@@ -30,13 +30,13 @@ import { IconComponent } from '../../shared/ui/icon/icon';
         AKUN PERUSAHAAN DITANGGUHKAN &bull; STATUS: SUSPENDED
       </p>
 
-      <h1 class="mt-2 text-xl font-bold leading-7 text-zinc-950">
+      <h1 class="mt-2 text-xl font-medium leading-7 text-zinc-950">
         Akses Workspace Perusahaan Sedang Ditangguhkan
       </h1>
 
       <p class="mt-2 text-sm leading-6 text-zinc-600">
         Akun <strong class="font-medium text-zinc-950">{{ companyName() }}</strong> berstatus
-        <span class="font-mono text-xs font-semibold text-red-700">SUSPENDED</span> oleh pengelola platform Monerik. Seluruh proses payroll, pengajuan klaim, dan portal karyawan sementara dinonaktifkan.
+        <span class="font-mono text-xs font-medium text-red-700">SUSPENDED</span> oleh pengelola platform Monerik. Seluruh proses payroll, pengajuan klaim, dan portal karyawan sementara dinonaktifkan.
       </p>
 
       <div class="mt-6 flex flex-wrap items-center gap-3">

@@ -49,7 +49,7 @@ const INDUSTRY_OPTIONS = [
       } @else {
         <!-- Main Self-Service Onboarding Form Card (FigCraft 2120) -->
         <section class="rounded-xl border border-zinc-200 bg-white p-6 sm:p-8">
-          <div class="flex items-center justify-between gap-4">
+          <a routerLink="/" aria-label="Kembali ke beranda Monerik" class="inline-flex rounded-lg">
             <img
               ngSrc="assets/brand/monerik-lockup-light.svg"
               alt="Monerik"
@@ -57,12 +57,9 @@ const INDUSTRY_OPTIONS = [
               height="32"
               class="h-8 w-auto"
             />
-            <span class="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-medium text-emerald-700">
-              Setup &lt; 2 Menit
-            </span>
-          </div>
+          </a>
 
-          <h1 class="mt-5 text-[22px] font-bold leading-[30px] tracking-tight text-zinc-950">
+          <h1 class="mt-5 text-[22px] font-medium leading-[30px] tracking-tight text-zinc-950">
             Daftarkan Perusahaan Baru
           </h1>
 

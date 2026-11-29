@@ -1,6 +1,8 @@
 import { NgOptimizedImage } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { Router, RouterLink, RouterOutlet } from '@angular/router';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { filter } from 'rxjs';
 import { ButtonDirective } from '../../shared/ui/button/button';
 import { IconComponent } from '../../shared/ui/icon/icon';
 import { ToastContainerComponent } from '../../shared/ui/toast/toast-container';
@@ -39,15 +41,16 @@ interface PublicNavLink {
       Lewati ke konten utama
     </a>
 
-    <!-- Sticky Navbar (64px) -->
-    <header
-      [class]="
-        isScrolled()
-          ? 'border-b border-zinc-200 bg-white/95 shadow-[var(--shadow-sm)] backdrop-blur-sm'
-          : 'border-b border-zinc-200 bg-white'
-      "
-      class="sticky top-0 z-20 transition-shadow duration-200 motion-reduce:transition-none"
-    >
+    <!-- Sticky Navbar (64px) — shown on landing and system pages; auth cards render clean centered canvas per FigCraft 2076/2120 -->
+    @if (!isAuthCanvasRoute()) {
+      <header
+        [class]="
+          isScrolled()
+            ? 'border-b border-zinc-200 bg-white/95 backdrop-blur-sm'
+            : 'border-b border-zinc-200 bg-white'
+        "
+        class="sticky top-0 z-40 transition-colors duration-200 motion-reduce:transition-none"
+      >
       <div class="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <a
           routerLink="/"
@@ -142,54 +145,99 @@ interface PublicNavLink {
           </div>
         </div>
       }
-    </header>
+      </header>
+    }
 
     <main id="main-content" class="flex-1">
-      <div class="mx-auto w-full max-w-[1280px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
+      @if (isFullBleedLanding()) {
         <router-outlet />
-      </div>
+      } @else {
+        <div
+          [class]="isAuthCanvasRoute() ? 'flex min-h-dvh items-center justify-center px-4 py-10 sm:px-6' : 'mx-auto w-full max-w-[1280px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12'"
+        >
+          <router-outlet />
+        </div>
+      }
     </main>
 
     <!-- Footer matching FigCraft 7657 -->
-    <footer class="border-t border-zinc-200 bg-white">
-      <div class="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-4 px-4 py-5 sm:px-6 md:flex-row md:items-center lg:px-8">
-        <p class="text-[13px] text-zinc-600">
-          &copy; 2026 Monerik &mdash; Infrastruktur Payroll Multi-Tenant Indonesia
-        </p>
+    @if (!isAuthCanvasRoute()) {
+      <footer class="border-t border-zinc-200 bg-white">
+        <div class="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-4 px-4 py-5 sm:px-6 md:flex-row md:items-center lg:px-8">
+          <p class="text-[13px] text-zinc-600">
+            &copy; 2026 Monerik &mdash; Infrastruktur Payroll Multi-Tenant Indonesia
+          </p>
 
-        <div class="flex flex-wrap items-center gap-4 text-[13px] font-medium text-zinc-600">
-          <button type="button" (click)="navigateToSection('fitur')" class="hover:text-zinc-950">
-            Produk
-          </button>
-          <span aria-hidden="true" class="text-zinc-300">&bull;</span>
-          <button type="button" (click)="navigateToSection('keamanan')" class="hover:text-zinc-950">
-            Keamanan &amp; RLS
-          </button>
-          <span aria-hidden="true" class="text-zinc-300">&bull;</span>
-          <button type="button" (click)="navigateToSection('harga')" class="hover:text-zinc-950">
-            Harga
-          </button>
-          <span aria-hidden="true" class="text-zinc-300">&bull;</span>
-          <a routerLink="/login" class="text-emerald-700 hover:underline">
-            Portal Akun
-          </a>
-        </div>
+          <div class="flex flex-wrap items-center gap-3 text-[13px] text-zinc-600">
+            <button type="button" (click)="navigateToSection('fitur')" class="hover:text-zinc-950">
+              Produk
+            </button>
+            <span aria-hidden="true" class="text-zinc-300">&bull;</span>
+            <button type="button" (click)="navigateToSection('keamanan')" class="hover:text-zinc-950">
+              Keamanan &amp; RLS
+            </button>
+            <span aria-hidden="true" class="text-zinc-300">&bull;</span>
+            <button type="button" (click)="navigateToSection('harga')" class="hover:text-zinc-950">
+              Harga
+            </button>
+            <span aria-hidden="true" class="text-zinc-300">&bull;</span>
+            <a routerLink="/login" class="hover:text-zinc-950">
+              Kebijakan Privasi
+            </a>
+            <span aria-hidden="true" class="text-zinc-300">&bull;</span>
+            <a routerLink="/register-company" class="hover:text-zinc-950">
+              Syarat Layanan
+            </a>
+          </div>
 
-        <div class="inline-flex h-[26px] items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3">
-          <span class="h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true"></span>
-          <span class="text-xs font-medium text-emerald-700">Sistem Operasional</span>
+          <div class="inline-flex items-center gap-2 text-xs font-medium text-emerald-700">
+            <span class="h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true"></span>
+            <span>Sistem Operasional</span>
+          </div>
         </div>
-      </div>
-    </footer>
+      </footer>
+    }
 
     <mnk-toast-container placement="top-right" />
   `,
 })
 export class PublicLayoutComponent {
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly mobileMenuOpen = signal(false);
   protected readonly isScrolled = signal(false);
+  protected readonly currentPath = signal(this.extractPath(this.router.url));
+
+  protected readonly isFullBleedLanding = computed(() => {
+    const path = this.currentPath();
+    return path === '/' || path === '';
+  });
+
+  protected readonly isAuthCanvasRoute = computed(() => {
+    const path = this.currentPath();
+    return (
+      path === '/login' ||
+      path === '/register-company' ||
+      path === '/forgot-password' ||
+      path === '/verify-email'
+    );
+  });
+
+  constructor() {
+    this.router.events
+      .pipe(
+        filter((e): e is NavigationEnd => e instanceof NavigationEnd),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((event) => {
+        this.currentPath.set(this.extractPath(event.urlAfterRedirects));
+      });
+  }
+
+  private extractPath(url: string): string {
+    return (url || '/').split('?')[0].split('#')[0] || '/';
+  }
 
   protected readonly navLinks: readonly PublicNavLink[] = [
     { label: 'Fitur', mobileLabel: 'Fitur', fragment: 'fitur' },

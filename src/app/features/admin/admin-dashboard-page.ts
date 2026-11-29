@@ -1,7 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AdminDashboardKpi } from '../../core/models/database.types';
-import { AuthService } from '../../core/services/auth.service';
+import {
+  AuthService,
+  createProfileReloadTracker,
+  getMatchedProfileSnapshot,
+  resolveAuthProfileForPage,
+} from '../../core/services/auth.service';
 import { CompanyAdminDataService } from '../../core/services/company-admin-data.service';
 import { LayoutContextService } from '../../core/services/layout-context.service';
 import { formatPeriodId, formatRupiah } from '../../core/utils/formatters';
@@ -36,20 +41,78 @@ interface DepartmentCostBar {
     <div class="space-y-6">
       <!-- Page Header -->
       <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 class="text-xl font-semibold tracking-tight text-zinc-950 sm:text-2xl">
-            Ringkasan Penggajian &mdash; {{ periodLabel() }}
-          </h1>
-          <p class="mt-1 text-sm text-zinc-600">
-            Ringkasan beban gaji bulanan, klaim reimbursement, dan kuota karyawan perusahaan Anda.
-          </p>
-        </div>
+        <h1 class="text-xl font-medium tracking-[-0.01em] text-zinc-950 sm:text-2xl">
+          Ringkasan Penggajian &mdash; {{ periodLabel() }}
+        </h1>
 
         <a routerLink="/admin/payroll" mnkBtn="primary" size="md">
           <mnk-icon name="plus" size="sm" />
           <span>Buat Siklus Gaji</span>
         </a>
       </div>
+
+      <!-- Onboarding Checklist Card (FigCraft 2265 / 2266: shown while workspace setup < 3/3) -->
+      @if (showOnboardingCard()) {
+        <section class="rounded-xl border border-zinc-200 bg-white p-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-base font-medium text-zinc-950 sm:text-lg">
+              Langkah Awal Menyiapkan Workspace Payroll Anda ({{ onboardingDoneCount() }}/3 Selesai)
+            </h2>
+            <button
+              type="button"
+              (click)="onboardingDismissed.set(true)"
+              class="text-xs font-medium text-zinc-500 transition-colors hover:text-zinc-950"
+            >
+              Sembunyikan
+            </button>
+          </div>
+
+          <ul class="mt-4 space-y-2.5 text-sm">
+            <li>
+              <a
+                routerLink="/admin/settings"
+                [class]="onboardingCompanyReady() ? 'text-emerald-700' : 'text-zinc-950'"
+                class="inline-flex items-center gap-2 font-medium hover:underline"
+              >
+                <mnk-icon
+                  [name]="onboardingCompanyReady() ? 'check-circle' : 'clock'"
+                  size="sm"
+                  [class]="onboardingCompanyReady() ? 'text-emerald-600' : 'text-amber-600'"
+                />
+                <span>1. Lengkapi profil &amp; alamat kop slip {{ companyDisplayName() }}</span>
+              </a>
+            </li>
+            <li>
+              <a
+                routerLink="/admin/employees"
+                [class]="onboardingEmployeesReady() ? 'text-emerald-700' : 'text-zinc-950'"
+                class="inline-flex items-center gap-2 font-medium hover:underline"
+              >
+                <mnk-icon
+                  [name]="onboardingEmployeesReady() ? 'check-circle' : 'clock'"
+                  size="sm"
+                  [class]="onboardingEmployeesReady() ? 'text-emerald-600' : 'text-amber-600'"
+                />
+                <span>2. Tambahkan data karyawan &amp; rekening penerima (+ Tambah Karyawan)</span>
+              </a>
+            </li>
+            <li>
+              <a
+                routerLink="/admin/payroll"
+                [class]="onboardingPayrollReady() ? 'text-emerald-700' : 'text-zinc-500 hover:text-zinc-950'"
+                class="inline-flex items-center gap-2 font-medium hover:underline"
+              >
+                <mnk-icon
+                  [name]="onboardingPayrollReady() ? 'check-circle' : 'clock'"
+                  size="sm"
+                  [class]="onboardingPayrollReady() ? 'text-emerald-600' : 'text-amber-600'"
+                />
+                <span>3. Buat siklus gaji pertama untuk periode {{ periodLabel() }}</span>
+              </a>
+            </li>
+          </ul>
+        </section>
+      }
 
       <mnk-state-container
         [state]="viewState()"
@@ -66,29 +129,29 @@ interface DepartmentCostBar {
       >
         @if (kpi(); as data) {
           <div class="space-y-6">
-            <!-- KPI Row (2 Primary KPI Cards matching FigCraft 8045) -->
+            <!-- Row 1: 2 Primary KPI Cards (FigCraft 8045: Hanken Grotesk tabular-nums, NO font-mono) -->
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
               <article class="rounded-xl border border-zinc-200 bg-white p-6">
-                <p class="text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-600">
+                <p class="text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500">
                   TOTAL PAYROLL BULAN INI
                 </p>
-                <p class="mt-3 font-mono tabular-nums text-3xl font-semibold text-zinc-950">
+                <p class="fintech-number mt-3 text-3xl font-medium tracking-[-0.01em] text-zinc-950 sm:text-[32px] sm:leading-10">
                   {{ formatRupiah(data.current_total) }}
                 </p>
-                <p class="mt-3 text-xs font-medium text-emerald-700">
-                  Periode {{ periodLabel() }} &bull; Bulan lalu {{ formatRupiah(data.previous_total) }}
+                <p class="mt-3 flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                  <mnk-icon name="arrow-up" size="xs" />
+                  <span>Periode {{ periodLabel() }} &bull; Bulan lalu {{ formatRupiah(data.previous_total) }}</span>
                 </p>
               </article>
 
               <article class="rounded-xl border border-zinc-200 bg-white p-6">
-                <p class="text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-600">
+                <p class="text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500">
                   KLAIM REIMBURSEMENT MENUNGGU
                 </p>
-                <p class="mt-3 font-mono tabular-nums text-3xl font-semibold text-zinc-950">
+                <p class="fintech-number mt-3 text-3xl font-medium tracking-[-0.01em] text-zinc-950 sm:text-[32px] sm:leading-10">
                   {{ data.pending_claims }} Klaim PENDING
                 </p>
-                <div class="mt-3 flex items-center justify-between gap-2 text-xs">
-                  <span class="text-zinc-600">Menunggu verifikasi struk HR</span>
+                <div class="mt-3 flex items-center justify-end text-xs">
                   <a routerLink="/admin/reimbursements" class="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline">
                     <span>Verifikasi Sekarang</span>
                     <mnk-icon name="arrow-right" size="xs" />
@@ -97,13 +160,42 @@ interface DepartmentCostBar {
               </article>
             </div>
 
-            <!-- Charts Row (Monthly Trend 6M & Department Cost FR-5.2) -->
+            <!-- Row 2: Plan & Employee Quota Card (placed ABOVE charts matching FigCraft 8045 / 8152) -->
+            <article class="flex flex-col justify-between gap-6 rounded-xl border border-zinc-200 bg-white p-6 md:flex-row md:items-center">
+              <div class="grid flex-1 grid-cols-1 gap-4 sm:grid-cols-3">
+                <div>
+                  <p class="text-xs font-normal text-zinc-500">Tipe Plan Perusahaan</p>
+                  <p class="mt-1 text-2xl font-medium text-zinc-950 capitalize">
+                    {{ companyPlanLabel() }} Plan
+                  </p>
+                </div>
+                <div>
+                  <p class="text-xs font-normal text-zinc-500">Kuota Karyawan</p>
+                  <p class="fintech-number mt-1 text-2xl font-medium text-zinc-950">
+                    {{ data.employee_count }} / {{ maxEmployeesLabel() }} Kuota
+                  </p>
+                </div>
+                <div>
+                  <p class="text-xs font-normal text-zinc-500">Jumlah Departemen</p>
+                  <p class="fintech-number mt-1 text-2xl font-medium text-zinc-950">
+                    {{ departmentCount() }}
+                  </p>
+                </div>
+              </div>
+
+              <a routerLink="/admin/settings" mnkBtn="secondary" size="md">
+                Kelola Profil &amp; Divisi
+              </a>
+            </article>
+
+            <!-- Row 3: Charts Row (Monthly Trend 6M & Department Cost FR-5.2) -->
             <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <!-- Chart 1: Monthly Trend 6M -->
+              <!-- Chart 1: Monthly Trend 6M (FigCraft 8045: light gray prior bars, emerald latest bar) -->
               <article class="rounded-xl border border-zinc-200 bg-white p-6">
                 <div class="flex items-center justify-between gap-2">
-                  <h2 class="text-base font-semibold text-zinc-950">
-                    Tren Beban Payroll 6 Bulan
+                  <h2 class="flex items-center gap-2 text-base font-medium text-zinc-950">
+                    <mnk-icon name="chart-line" size="sm" class="text-zinc-700" />
+                    <span>Tren Pengeluaran Gaji (6 Bulan Terakhir)</span>
                   </h2>
                   <span class="text-xs text-zinc-500">Total Net (IDR)</span>
                 </div>
@@ -115,32 +207,41 @@ interface DepartmentCostBar {
                     </p>
                   </div>
                 } @else {
-                  <div class="mt-4 flex h-48 items-end justify-between gap-3 rounded-lg border border-zinc-200 bg-zinc-50 px-4 pt-6 pb-3">
+                  <div class="mt-4 flex h-48 items-end justify-between gap-3 rounded-lg border border-zinc-200 bg-zinc-50 px-5 pt-6 pb-3">
                     @for (bar of trendBars(); track bar.label) {
                       <div class="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
-                        <span class="font-mono tabular-nums text-[10px] font-medium text-zinc-600">
+                        <span
+                          [class]="bar.isLatest ? 'text-emerald-700 font-medium' : 'text-zinc-500'"
+                          class="fintech-number text-[11px]"
+                        >
                           {{ formatCompactMillions(bar.amount) }}
                         </span>
                         <div class="flex w-full flex-1 items-end justify-center">
                           <div
                             [style.height.%]="bar.heightPct"
-                            [class]="bar.isLatest ? 'bg-emerald-600' : 'bg-zinc-950'"
+                            [class]="bar.isLatest ? 'bg-emerald-600' : 'bg-zinc-200'"
                             class="w-full max-w-10 rounded-t-md transition-all"
                             [attr.aria-label]="bar.label + ': ' + formatRupiah(bar.amount)"
                           ></div>
                         </div>
-                        <span class="text-[11px] font-medium text-zinc-600">{{ bar.label }}</span>
+                        <span
+                          [class]="bar.isLatest ? 'font-medium text-zinc-950' : 'text-zinc-500'"
+                          class="text-[11px]"
+                        >
+                          {{ bar.label }}
+                        </span>
                       </div>
                     }
                   </div>
                 }
               </article>
 
-              <!-- Chart 2: Department Cost Breakdown -->
+              <!-- Chart 2: Department Cost Breakdown (FigCraft 8045: 3-column horizontal rows) -->
               <article class="rounded-xl border border-zinc-200 bg-white p-6">
                 <div class="flex items-center justify-between gap-2">
-                  <h2 class="text-base font-semibold text-zinc-950">
-                    Proporsi Beban Gaji per Departemen
+                  <h2 class="flex items-center gap-2 text-base font-medium text-zinc-950">
+                    <mnk-icon name="chart-bar" size="sm" class="text-zinc-700" />
+                    <span>Proporsi Beban Gaji per Departemen</span>
                   </h2>
                   <span class="text-xs text-zinc-500">Agregat RPC Server</span>
                 </div>
@@ -153,57 +254,36 @@ interface DepartmentCostBar {
                     </p>
                   </div>
                 } @else {
-                  <div class="mt-4 space-y-3.5">
-                    @for (dept of departmentCosts(); track dept.name) {
-                      <div>
-                        <div class="flex items-center justify-between gap-2 text-xs">
-                          <span class="font-medium text-zinc-950">
-                            {{ dept.name }} <span class="text-zinc-500">({{ dept.headcount }} org)</span>
-                          </span>
-                          <span class="font-mono tabular-nums font-medium text-zinc-950">
-                            {{ formatRupiah(dept.totalSalary) }} ({{ dept.pct }}%)
-                          </span>
-                        </div>
-                        <div class="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-zinc-100">
+                  <div class="mt-6 space-y-4">
+                    @for (dept of departmentCosts(); track dept.name; let i = $index) {
+                      <div class="grid grid-cols-12 items-center gap-3 text-xs">
+                        <span class="col-span-4 truncate text-zinc-700">
+                          {{ dept.name }} ({{ dept.headcount }})
+                        </span>
+                        <div class="col-span-4 h-2.5 overflow-hidden rounded-full bg-zinc-100">
                           <div
-                            class="h-full rounded-full bg-emerald-600"
+                            [class]="
+                              i === 0
+                                ? 'bg-emerald-700'
+                                : i === 1
+                                  ? 'bg-emerald-600'
+                                  : i === 2
+                                    ? 'bg-emerald-400'
+                                    : 'bg-zinc-700'
+                            "
+                            class="h-full rounded-full"
                             [style.width.%]="dept.pct"
                           ></div>
                         </div>
+                        <span class="fintech-number col-span-4 text-right text-zinc-700">
+                          {{ formatCompactMillions(dept.totalSalary) }} ({{ dept.pct }}%)
+                        </span>
                       </div>
                     }
                   </div>
                 }
               </article>
             </div>
-
-            <!-- Plan & Employee Quota Card (matching FigCraft 8152) -->
-            <article class="flex flex-col justify-between gap-6 rounded-xl border border-zinc-200 bg-white p-6 md:flex-row md:items-center">
-              <div class="grid flex-1 grid-cols-1 gap-4 sm:grid-cols-3">
-                <div>
-                  <p class="text-xs font-medium text-zinc-600">Tipe Plan Perusahaan</p>
-                  <p class="mt-1 text-2xl font-semibold text-zinc-950 capitalize">
-                    {{ companyPlanLabel() }}
-                  </p>
-                </div>
-                <div>
-                  <p class="text-xs font-medium text-zinc-600">Kuota Karyawan</p>
-                  <p class="mt-1 font-mono tabular-nums text-2xl font-semibold text-zinc-950">
-                    {{ data.employee_count }} / {{ maxEmployeesLabel() }}
-                  </p>
-                </div>
-                <div>
-                  <p class="text-xs font-medium text-zinc-600">Jumlah Departemen</p>
-                  <p class="mt-1 font-mono tabular-nums text-2xl font-semibold text-zinc-950">
-                    {{ departmentCount() }}
-                  </p>
-                </div>
-              </div>
-
-              <a routerLink="/admin/settings" mnkBtn="secondary" size="md">
-                Kelola Profil &amp; Divisi
-              </a>
-            </article>
           </div>
         }
       </mnk-state-container>
@@ -227,8 +307,43 @@ export class AdminDashboardPageComponent implements OnInit {
 
   protected readonly kpi = signal<AdminDashboardKpi | null>(null);
   protected readonly departmentCount = signal(0);
+  protected readonly onboardingDismissed = signal(false);
 
   protected readonly formatRupiah = formatRupiah;
+
+  protected readonly companyDisplayName = computed(
+    () => this.authService.company()?.name || this.layoutContext.activeCompany().name || 'Perusahaan Anda',
+  );
+
+  protected readonly onboardingCompanyReady = computed(() => {
+    const company = this.authService.company();
+    return Boolean(company?.address && company.address.trim().length > 0);
+  });
+
+  protected readonly onboardingEmployeesReady = computed(
+    () => (this.kpi()?.employee_count ?? 0) > 0,
+  );
+
+  protected readonly onboardingPayrollReady = computed(() => {
+    const data = this.kpi();
+    if (!data) return false;
+    return data.current_total > 0 || data.trend_6m.some((pt) => pt.total > 0);
+  });
+
+  protected readonly onboardingDoneCount = computed(
+    () =>
+      (this.onboardingCompanyReady() ? 1 : 0) +
+      (this.onboardingEmployeesReady() ? 1 : 0) +
+      (this.onboardingPayrollReady() ? 1 : 0),
+  );
+
+  protected readonly showOnboardingCard = computed(
+    () =>
+      !this.onboardingDismissed() &&
+      this.viewState() !== 'loading' &&
+      this.viewState() !== 'error' &&
+      this.onboardingDoneCount() < 3,
+  );
 
   protected readonly periodLabel = computed(() =>
     formatPeriodId(this.targetMonth, this.targetYear),
@@ -270,23 +385,21 @@ export class AdminDashboardPageComponent implements OnInit {
     }));
   });
 
+  private readonly reloadTracker = createProfileReloadTracker(this.authService, () => {
+    void this.loadDashboard();
+  });
+
   ngOnInit(): void {
     this.layoutContext.setPageMeta(
       [{ label: 'Admin', route: '/admin/dashboard' }, { label: 'Dashboard' }],
       'Dashboard',
-      { label: 'Buat Siklus Gaji', route: '/admin/payroll', icon: 'plus' },
+      null,
     );
+    this.reloadTracker.markInit(this.authService.profile()?.id ?? null);
     void this.loadDashboard();
   }
 
   protected async loadDashboard(isRetry = false): Promise<void> {
-    const companyId = this.authService.profile()?.company_id;
-    if (!companyId) {
-      this.viewState.set('error');
-      this.errorMessage.set('Identitas perusahaan (company_id) tidak ditemukan pada profil Anda.');
-      return;
-    }
-
     if (isRetry) {
       this.retrying.set(true);
     } else {
@@ -294,6 +407,16 @@ export class AdminDashboardPageComponent implements OnInit {
     }
 
     try {
+      const profile =
+        getMatchedProfileSnapshot(this.authService) ?? (await resolveAuthProfileForPage(this.authService));
+      this.reloadTracker.markLoaded(profile?.id ?? null);
+      const companyId = profile?.company_id;
+      if (!companyId) {
+        this.viewState.set('error');
+        this.errorMessage.set('Identitas perusahaan (company_id) tidak ditemukan pada profil Anda.');
+        return;
+      }
+
       const [kpiData, departments] = await Promise.all([
         this.adminData.getAdminDashboardKpi(this.targetMonth, this.targetYear),
         this.adminData.getDepartments(companyId),

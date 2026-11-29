@@ -59,6 +59,23 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/system/server-error-page').then((m) => m.ServerErrorPageComponent),
       },
+      {
+        path: 'offline',
+        loadComponent: () =>
+          import('./features/system/offline-page').then((m) => m.OfflinePageComponent),
+      },
+      {
+        path: 'session-expired',
+        loadComponent: () =>
+          import('./features/system/session-expired-page').then(
+            (m) => m.SessionExpiredPageComponent,
+          ),
+      },
+      {
+        path: 'maintenance',
+        loadComponent: () =>
+          import('./features/system/maintenance-page').then((m) => m.MaintenancePageComponent),
+      },
     ],
   },
   {

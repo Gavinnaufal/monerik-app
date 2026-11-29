@@ -1,7 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Department, EmployeeStatus, EmploymentType } from '../../core/models/database.types';
-import { AuthService } from '../../core/services/auth.service';
+import {
+  AuthService,
+  createProfileReloadTracker,
+  getMatchedProfileSnapshot,
+  resolveAuthProfileForPage,
+} from '../../core/services/auth.service';
 import {
   CompanyAdminDataService,
   EmployeeWithDepartment,
@@ -15,6 +20,7 @@ import { DrawerComponent } from '../../shared/ui/drawer/drawer';
 import { IconComponent } from '../../shared/ui/icon/icon';
 import { ModalComponent } from '../../shared/ui/modal/modal';
 import { PaginationComponent } from '../../shared/ui/pagination/pagination';
+import { RupiahInputDirective } from '../../shared/ui/rupiah-input/rupiah-input.directive';
 import { ScreenDataState, StateContainerComponent } from '../../shared/ui/state-container/state-container';
 import { StatusChipComponent } from '../../shared/ui/status-chip/status-chip';
 import { ToastService } from '../../shared/ui/toast/toast.service';
@@ -44,20 +50,16 @@ const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
     ConfirmDialogComponent,
     ModalComponent,
     PaginationComponent,
+    RupiahInputDirective,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-6">
       <!-- Page Header -->
       <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 class="text-xl font-semibold tracking-tight text-zinc-950 sm:text-2xl">
-            Daftar Karyawan ({{ activeCount() }} Aktif)
-          </h1>
-          <p class="mt-1 text-sm text-zinc-600">
-            Kelola data karyawan, struktur gaji tetap, rekening bank, serta akun portal karyawan.
-          </p>
-        </div>
+        <h1 class="text-xl font-medium tracking-[-0.01em] text-zinc-950 sm:text-2xl">
+          Daftar Karyawan ({{ activeCount() }} Aktif)
+        </h1>
 
         <button type="button" mnkBtn="primary" size="md" (click)="openCreateDrawer()">
           <mnk-icon name="plus" size="sm" />
@@ -70,12 +72,11 @@ const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
         <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
           <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
-              <p class="text-sm font-semibold text-emerald-700">
+              <p class="text-sm font-medium text-emerald-700">
                 Akun Portal Karyawan Berhasil Dibuat ({{ creds.fullName }})
               </p>
               <p class="mt-1 text-xs text-emerald-700">
-                Catat kredensial sementara ini (hanya ditampilkan satu kali):
-                <span class="font-mono">{{ creds.email }}</span> &bull;
+                Email: <span class="font-mono">{{ creds.email }}</span> &bull;
                 Password: <span class="font-mono">{{ creds.password }}</span>
               </p>
             </div>
@@ -102,9 +103,9 @@ const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
         </div>
       }
 
-      <!-- Search & Filter Toolbar (FigCraft SearchBar/Medium/Default) -->
-      <div class="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-4 sm:flex-row sm:items-center">
-        <div class="relative flex-1">
+      <!-- Search & Filter Toolbar (FigCraft 8428: inline standalone inputs) -->
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div class="relative flex-1 sm:max-w-xs">
           <mnk-icon
             name="search"
             size="sm"
@@ -114,9 +115,9 @@ const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
             type="search"
             [value]="searchQuery()"
             (input)="onSearchChange($event)"
-            placeholder="Cari nama karyawan, NIP, atau jabatan..."
+            placeholder="Cari nama karyawan, ID, atau divisi..."
             aria-label="Cari karyawan"
-            class="h-10 w-full rounded-lg border border-zinc-200 bg-zinc-50 pr-3 pl-9 text-sm text-zinc-950 placeholder:text-zinc-500 focus:border-emerald-600 focus:bg-white focus:outline-none"
+            class="h-10 w-full rounded-lg border border-zinc-200 bg-white pr-3 pl-9 text-sm text-zinc-950 placeholder:text-zinc-500 focus:border-emerald-600 focus:outline-none"
           />
         </div>
 
@@ -146,6 +147,22 @@ const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
         </div>
       </div>
 
+      @if (hiddenSavedNotice(); as hiddenName) {
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-700">
+          <span>
+            Data <strong class="font-medium">{{ hiddenName }}</strong> tersimpan, tetapi tersembunyi oleh filter aktif.
+          </span>
+          <button
+            type="button"
+            mnkBtn="secondary"
+            size="sm"
+            (click)="resetFilters()"
+          >
+            Reset filter
+          </button>
+        </div>
+      }
+
       <mnk-state-container
         [state]="viewState()"
         skeletonVariant="table"
@@ -162,13 +179,14 @@ const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
         <div class="overflow-hidden rounded-xl border border-zinc-200 bg-white">
           <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-zinc-200 text-left text-sm">
-              <thead class="bg-zinc-100/80 text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-600">
+              <thead class="bg-zinc-50 text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500">
                 <tr>
                   <th scope="col" class="px-4 py-3 sm:px-6">Karyawan</th>
-                  <th scope="col" class="px-4 py-3">Departemen &amp; Status Kerja</th>
+                  <th scope="col" class="px-4 py-3">Departemen</th>
                   <th scope="col" class="px-4 py-3">Rekening Bank</th>
-                  <th scope="col" class="px-4 py-3">Akun Portal</th>
                   <th scope="col" class="px-4 py-3 text-right">Gaji Pokok</th>
+                  <th scope="col" class="px-4 py-3">Tunjangan &amp; Potongan</th>
+                  <th scope="col" class="px-4 py-3">Akun Portal</th>
                   <th scope="col" class="px-4 py-3">Status</th>
                   <th scope="col" class="px-4 py-3 text-right sm:px-6">Aksi</th>
                 </tr>
@@ -184,29 +202,52 @@ const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
                       </p>
                     </td>
                     <td class="px-4 py-4 text-zinc-700">
-                      <p>{{ emp.departments?.name ?? '—' }}</p>
+                      <p class="text-sm font-medium text-zinc-950">{{ emp.departments?.name ?? '—' }}</p>
                       <p class="mt-0.5 text-xs text-zinc-500">
-                        {{ employmentTypeLabel(emp.employment_type) }} &bull;
-                        {{ formatDate(emp.joined_at || emp.created_at) }}
+                        {{ employmentTypeLabel(emp.employment_type) }}
                       </p>
                     </td>
                     <td class="px-4 py-4">
                       <p class="text-xs font-medium text-zinc-950">
-                        {{ emp.bank_name }} &middot; {{ emp.bank_account_holder || emp.full_name }}
+                        {{ emp.bank_name }}
+                        <span class="ml-1 font-mono font-normal tabular-nums text-zinc-700">
+                          {{ isBankUnmasked(emp.id) ? emp.bank_account_number : maskBank(emp.bank_account_number) }}
+                        </span>
                       </p>
-                      <p class="font-mono tabular-nums text-xs text-zinc-600">
-                        {{ maskBank(emp.bank_account_number) }}
-                      </p>
+                      <button
+                        type="button"
+                        (click)="toggleBankReveal(emp.id)"
+                        class="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 hover:underline"
+                      >
+                        <mnk-icon [name]="isBankUnmasked(emp.id) ? 'eye-slash' : 'eye'" size="xs" />
+                        <span>{{ isBankUnmasked(emp.id) ? 'Sembunyikan' : 'Tampilkan' }}</span>
+                      </button>
+                    </td>
+                    <td class="fintech-number px-4 py-4 text-right font-medium text-zinc-950">
+                      {{ formatRupiah(emp.base_salary) }}
+                    </td>
+                    <td class="px-4 py-4 text-xs">
+                      <div class="flex items-center justify-between gap-3">
+                        <span class="text-zinc-500">Tunjangan</span>
+                        <span class="fintech-number font-medium text-emerald-700">
+                          +{{ formatRupiah(emp.fixed_allowance) }}
+                        </span>
+                      </div>
+                      <div class="mt-1 flex items-center justify-between gap-3">
+                        <span class="text-zinc-500">Potongan</span>
+                        <span class="fintech-number font-medium text-red-700">
+                          -{{ formatRupiah(emp.fixed_deduction) }}
+                        </span>
+                      </div>
                     </td>
                     <td class="px-4 py-4">
                       @if (emp.profile_id) {
-                        <span class="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
-                          <mnk-icon name="check-circle" size="xs" class="text-emerald-600" />
-                          <span>Terhubung</span>
+                        <span class="text-xs font-medium text-emerald-700">
+                          Terhubung
                         </span>
                       } @else {
-                        <div class="flex flex-col items-start gap-1.5">
-                          <span class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
+                        <div class="flex flex-col items-start gap-1">
+                          <span class="text-xs font-medium text-amber-700">
                             Belum punya akun
                           </span>
                           <button
@@ -219,9 +260,6 @@ const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
                         </div>
                       }
                     </td>
-                    <td class="px-4 py-4 text-right font-mono tabular-nums font-medium text-zinc-950">
-                      {{ formatRupiah(emp.base_salary) }}
-                    </td>
                     <td class="px-4 py-4">
                       <mnk-status-chip [status]="emp.status" />
                     </td>
@@ -229,7 +267,7 @@ const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
                       <div class="inline-flex items-center gap-1.5">
                         <button
                           type="button"
-                          mnkBtn="secondary"
+                          mnkBtn="ghost"
                           size="sm"
                           (click)="openEditDrawer(emp)"
                         >
@@ -238,9 +276,10 @@ const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
                         </button>
                         <button
                           type="button"
-                          mnkBtn="destructiveSoft"
+                          mnkBtn="ghost"
                           size="sm"
                           (click)="promptDelete(emp)"
+                          class="text-red-700 hover:bg-red-50 hover:text-red-700"
                         >
                           <mnk-icon name="trash" size="xs" />
                           <span>Hapus</span>
@@ -250,7 +289,7 @@ const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
                   </tr>
                 } @empty {
                   <tr>
-                    <td colspan="7" class="px-6 py-10 text-center text-sm text-zinc-600">
+                    <td colspan="8" class="px-6 py-10 text-center text-sm text-zinc-600">
                       Tidak ada karyawan yang cocok dengan kata kunci atau filter saat ini.
                     </td>
                   </tr>
@@ -274,7 +313,6 @@ const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
     <mnk-drawer
       [open]="drawerOpen()"
       [title]="editingEmployee() ? 'Edit Data Karyawan' : 'Tambah Karyawan Baru'"
-      subtitle="Perubahan gaji pokok & rekening otomatis tercatat oleh trigger audit_logs."
       (closed)="closeDrawer()"
     >
       <form [formGroup]="employeeForm" (ngSubmit)="saveEmployee()" class="space-y-4" novalidate>
@@ -432,11 +470,24 @@ const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
             </label>
             <input
               id="emp-base"
-              type="number"
-              min="0"
+              type="text"
+              inputmode="numeric"
+              mnkRupiahInput
+              placeholder="Rp 0"
               formControlName="base_salary"
-              class="mt-1.5 block h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-right font-mono tabular-nums text-sm text-zinc-950 focus:border-emerald-600 focus:outline-none"
+              [attr.aria-invalid]="isEmployeeFieldInvalid('base_salary')"
+              [class]="
+                isEmployeeFieldInvalid('base_salary')
+                  ? 'border-red-500 focus:border-red-600'
+                  : 'border-zinc-200 focus:border-emerald-600'
+              "
+              class="fintech-number mt-1.5 block h-10 w-full rounded-lg border bg-white px-3 text-right text-sm text-zinc-950 focus:outline-none"
             />
+            @if (isEmployeeFieldInvalid('base_salary')) {
+              <p role="alert" class="mt-1 text-xs text-red-700">
+                Gaji pokok wajib lebih dari Rp 0.
+              </p>
+            }
           </div>
 
           <div>
@@ -445,10 +496,12 @@ const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
             </label>
             <input
               id="emp-allowance"
-              type="number"
-              min="0"
+              type="text"
+              inputmode="numeric"
+              mnkRupiahInput
+              placeholder="Rp 0"
               formControlName="fixed_allowance"
-              class="mt-1.5 block h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-right font-mono tabular-nums text-sm text-zinc-950 focus:border-emerald-600 focus:outline-none"
+              class="fintech-number mt-1.5 block h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-right text-sm text-zinc-950 focus:border-emerald-600 focus:outline-none"
             />
           </div>
 
@@ -458,10 +511,12 @@ const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
             </label>
             <input
               id="emp-deduction"
-              type="number"
-              min="0"
+              type="text"
+              inputmode="numeric"
+              mnkRupiahInput
+              placeholder="Rp 0"
               formControlName="fixed_deduction"
-              class="mt-1.5 block h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-right font-mono tabular-nums text-sm text-zinc-950 focus:border-emerald-600 focus:outline-none"
+              class="fintech-number mt-1.5 block h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-right text-sm text-zinc-950 focus:border-emerald-600 focus:outline-none"
             />
           </div>
         </div>
@@ -543,7 +598,6 @@ const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
       <mnk-modal
         [open]="true"
         [title]="'Buat Akun Login — ' + target.full_name"
-        subtitle="Akun portal karyawan dibuat via Edge Function create-employee-account."
         (closed)="provisionTarget.set(null)"
       >
         <form [formGroup]="provisionForm" (ngSubmit)="submitProvisionAccount()" class="space-y-4" novalidate>
@@ -616,7 +670,7 @@ const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
     <mnk-confirm-dialog
       [open]="deleteTarget() !== null"
       [title]="'Hapus Data Karyawan (' + (deleteTarget()?.full_name ?? '') + ')?'"
-      description="Data karyawan yang sudah memiliki riwayat slip gaji tidak dapat dihapus karena pembatasan integritas payroll_items."
+      description="Data karyawan yang sudah memiliki riwayat slip gaji tidak dapat dihapus demi menjaga integritas arsip penggajian."
       confirmLabel="Hapus Karyawan"
       tone="destructive"
       [busy]="deleting()"
@@ -653,11 +707,29 @@ export class AdminEmployeesPageComponent implements OnInit {
 
   protected readonly provisionTarget = signal<EmployeeWithDepartment | null>(null);
   protected readonly provisioning = signal(false);
+  protected readonly hiddenSavedNotice = signal<string | null>(null);
+  protected readonly unmaskedBankIds = signal<ReadonlySet<string>>(new Set());
   protected readonly createdCredentials = signal<{
     fullName: string;
     email: string;
     password: string;
   } | null>(null);
+
+  protected isBankUnmasked(employeeId: string): boolean {
+    return this.unmaskedBankIds().has(employeeId);
+  }
+
+  protected toggleBankReveal(employeeId: string): void {
+    this.unmaskedBankIds.update((set) => {
+      const next = new Set(set);
+      if (next.has(employeeId)) {
+        next.delete(employeeId);
+      } else {
+        next.add(employeeId);
+      }
+      return next;
+    });
+  }
 
   protected readonly formatRupiah = formatRupiah;
   protected readonly formatDate = formatDateId;
@@ -673,7 +745,7 @@ export class AdminEmployeesPageComponent implements OnInit {
     bank_name: ['BCA', [Validators.required]],
     bank_account_number: ['', [Validators.required]],
     bank_account_holder: ['', [Validators.required]],
-    base_salary: [0, [Validators.required, Validators.min(0)]],
+    base_salary: [0, [Validators.required, Validators.min(1)]],
     fixed_allowance: [0, [Validators.required, Validators.min(0)]],
     fixed_deduction: [0, [Validators.required, Validators.min(0)]],
     status: ['active' as EmployeeStatus, [Validators.required]],
@@ -711,13 +783,23 @@ export class AdminEmployeesPageComponent implements OnInit {
     return this.filteredEmployees().slice(start, start + this.pageSize);
   });
 
+  private readonly reloadTracker = createProfileReloadTracker(this.authService, () => {
+    void this.loadEmployees();
+  });
+
   ngOnInit(): void {
     this.layoutContext.setPageMeta(
       [{ label: 'Admin', route: '/admin/dashboard' }, { label: 'Karyawan' }],
       'Karyawan',
-      { label: 'Tambah Karyawan', icon: 'plus', onClick: () => this.openCreateDrawer() },
+      null,
     );
+    this.reloadTracker.markInit(this.authService.profile()?.id ?? null);
     void this.loadEmployees();
+  }
+
+  protected isEmployeeFieldInvalid(field: keyof typeof this.employeeForm.controls): boolean {
+    const control = this.employeeForm.controls[field];
+    return control.invalid && (control.touched || control.dirty);
   }
 
   protected employmentTypeLabel(type: EmploymentType | null | undefined): string {
@@ -725,13 +807,6 @@ export class AdminEmployeesPageComponent implements OnInit {
   }
 
   protected async loadEmployees(isRetry = false): Promise<void> {
-    const companyId = this.authService.profile()?.company_id;
-    if (!companyId) {
-      this.viewState.set('error');
-      this.errorMessage.set('Profil akun tidak terhubung dengan perusahaan.');
-      return;
-    }
-
     if (isRetry) {
       this.retrying.set(true);
     } else {
@@ -739,6 +814,16 @@ export class AdminEmployeesPageComponent implements OnInit {
     }
 
     try {
+      const profile =
+        getMatchedProfileSnapshot(this.authService) ?? (await resolveAuthProfileForPage(this.authService));
+      this.reloadTracker.markLoaded(profile?.id ?? null);
+      const companyId = profile?.company_id;
+      if (!companyId) {
+        this.viewState.set('error');
+        this.errorMessage.set('Profil akun tidak terhubung dengan perusahaan.');
+        return;
+      }
+
       const [employees, departments] = await Promise.all([
         this.adminData.getEmployees(companyId),
         this.adminData.getDepartments(companyId),
@@ -774,6 +859,15 @@ export class AdminEmployeesPageComponent implements OnInit {
   protected onStatusFilterChange(event: Event): void {
     this.selectedStatus.set((event.target as HTMLSelectElement).value as 'active' | 'all' | 'inactive');
     this.currentPage.set(1);
+    this.hiddenSavedNotice.set(null);
+  }
+
+  protected resetFilters(): void {
+    this.searchQuery.set('');
+    this.selectedDepartment.set('all');
+    this.selectedStatus.set('all');
+    this.currentPage.set(1);
+    this.hiddenSavedNotice.set(null);
   }
 
   protected openCreateDrawer(): void {
@@ -826,6 +920,23 @@ export class AdminEmployeesPageComponent implements OnInit {
     this.drawerOpen.set(false);
     this.editingEmployee.set(null);
     this.drawerError.set(null);
+    this.employeeForm.reset({
+      full_name: '',
+      employee_code: '',
+      department_id: '',
+      job_title: '',
+      employment_type: 'permanent',
+      joined_at: '2026-11-01',
+      bank_name: 'BCA',
+      bank_account_number: '',
+      bank_account_holder: '',
+      base_salary: 0,
+      fixed_allowance: 0,
+      fixed_deduction: 0,
+      status: 'active',
+      account_email: '',
+      temp_password: '',
+    });
   }
 
   protected generateTempPassword(control: { setValue(v: string): void }): void {
@@ -873,8 +984,16 @@ export class AdminEmployeesPageComponent implements OnInit {
       }
     }
 
-    const companyId = this.authService.profile()?.company_id;
-    if (!companyId) return;
+    const profile =
+      getMatchedProfileSnapshot(this.authService) ?? (await resolveAuthProfileForPage(this.authService));
+    const companyId = profile?.company_id;
+    if (!companyId) {
+      const sessionErr = 'Sesi perusahaan belum tersedia. Memuat ulang sesi...';
+      this.drawerError.set(sessionErr);
+      this.toastService.error(sessionErr);
+      void this.loadEmployees();
+      return;
+    }
 
     this.saving.set(true);
     this.drawerError.set(null);
@@ -902,19 +1021,12 @@ export class AdminEmployeesPageComponent implements OnInit {
       const msg = this.translateQuotaOrRlsError(err);
       this.drawerError.set(msg);
       this.toastService.error(msg);
+      await this.tryRefreshEmployeesFromServer(companyId);
       this.saving.set(false);
       return;
     }
 
-    this.employees.update((list) => {
-      const exists = list.some((item) => item.id === saved.id);
-      return exists ? list.map((item) => (item.id === saved.id ? saved : item)) : [saved, ...list];
-    });
-    this.layoutContext.activeEmployeeCount.set(
-      this.employees().filter((e) => e.status === 'active').length,
-    );
-    this.viewState.set('ready');
-
+    let accountNoticeHandled = false;
     if (wantsAccount) {
       try {
         const res = await this.adminData.createEmployeeAccount({
@@ -922,11 +1034,6 @@ export class AdminEmployeesPageComponent implements OnInit {
           email: val.account_email.trim(),
           password: val.temp_password,
         });
-        this.employees.update((list) =>
-          list.map((item) =>
-            item.id === saved.id ? { ...item, profile_id: res.profile_id } : item,
-          ),
-        );
         this.createdCredentials.set({
           fullName: saved.full_name,
           email: res.email,
@@ -935,15 +1042,36 @@ export class AdminEmployeesPageComponent implements OnInit {
         this.toastService.success(
           `Karyawan ${saved.full_name} & akun login berhasil dibuat.`,
         );
+        accountNoticeHandled = true;
       } catch (err) {
-        const msg =
-          err instanceof Error ? err.message : 'Gagal membuat akun login karyawan.';
-        this.toastService.warning(
-          `Data ${saved.full_name} tersimpan, namun akun login belum terbuat: ${msg}`,
-        );
+        if (this.isAlreadyLinkedAccountError(err)) {
+          this.toastService.info(
+            `Data ${saved.full_name} tersimpan dan akun login sudah tertaut di server.`,
+          );
+          accountNoticeHandled = true;
+        } else {
+          const msg =
+            err instanceof Error ? err.message : 'Gagal membuat akun login karyawan.';
+          this.toastService.warning(
+            `Data ${saved.full_name} tersimpan, namun akun login belum terbuat: ${msg}`,
+          );
+          accountNoticeHandled = true;
+        }
       }
+    }
+
+    await this.tryRefreshEmployeesFromServer(companyId, saved);
+
+    const visibleIdx = this.filteredEmployees().findIndex((item) => item.id === saved.id);
+    if (visibleIdx === -1) {
+      this.hiddenSavedNotice.set(saved.full_name);
+      this.toastService.info('Tersimpan, tetapi tersembunyi oleh filter');
     } else {
-      this.toastService.success(`Data karyawan ${saved.full_name} berhasil disimpan.`);
+      this.hiddenSavedNotice.set(null);
+      this.currentPage.set(Math.floor(visibleIdx / this.pageSize) + 1);
+      if (!accountNoticeHandled) {
+        this.toastService.success(`Data karyawan ${saved.full_name} berhasil disimpan.`);
+      }
     }
 
     this.saving.set(false);
@@ -967,6 +1095,16 @@ export class AdminEmployeesPageComponent implements OnInit {
       return;
     }
 
+    const companyId =
+      target.company_id ||
+      getMatchedProfileSnapshot(this.authService)?.company_id ||
+      this.authService.profile()?.company_id;
+    if (!companyId) {
+      this.toastService.error('Sesi perusahaan belum tersedia. Memuat ulang sesi...');
+      void this.loadEmployees();
+      return;
+    }
+
     const { email, password } = this.provisionForm.getRawValue();
     this.provisioning.set(true);
 
@@ -977,23 +1115,69 @@ export class AdminEmployeesPageComponent implements OnInit {
         password,
       });
 
-      this.employees.update((list) =>
-        list.map((e) => (e.id === target.id ? { ...e, profile_id: res.profile_id } : e)),
-      );
       this.createdCredentials.set({
         fullName: target.full_name,
         email: res.email,
         password,
       });
       this.provisionTarget.set(null);
+      await this.tryRefreshEmployeesFromServer(companyId, {
+        ...target,
+        profile_id: res.profile_id,
+      });
       this.toastService.success(`Akun login untuk ${target.full_name} berhasil dibuat.`);
     } catch (err) {
-      this.toastService.error(
-        err instanceof Error ? err.message : 'Gagal membuat akun login karyawan.',
-      );
+      await this.tryRefreshEmployeesFromServer(companyId);
+      if (this.isAlreadyLinkedAccountError(err)) {
+        this.provisionTarget.set(null);
+        this.toastService.info(
+          `Akun ${target.full_name} sudah tertaut di server. Daftar karyawan diperbarui.`,
+        );
+      } else {
+        this.toastService.error(
+          err instanceof Error ? err.message : 'Gagal membuat akun login karyawan.',
+        );
+      }
     } finally {
       this.provisioning.set(false);
     }
+  }
+
+  private async tryRefreshEmployeesFromServer(
+    companyId: string,
+    fallbackRecord?: EmployeeWithDepartment,
+  ): Promise<void> {
+    try {
+      const latest = await this.adminData.getEmployees(companyId);
+      this.employees.set(latest);
+      this.layoutContext.activeEmployeeCount.set(
+        latest.filter((e) => e.status === 'active').length,
+      );
+      this.viewState.set(latest.length === 0 ? 'empty' : 'ready');
+    } catch {
+      if (fallbackRecord) {
+        this.employees.update((list) => {
+          const exists = list.some((item) => item.id === fallbackRecord.id);
+          return exists
+            ? list.map((item) => (item.id === fallbackRecord.id ? fallbackRecord : item))
+            : [fallbackRecord, ...list];
+        });
+        this.layoutContext.activeEmployeeCount.set(
+          this.employees().filter((e) => e.status === 'active').length,
+        );
+        this.viewState.set('ready');
+      }
+    }
+  }
+
+  private isAlreadyLinkedAccountError(err: unknown): boolean {
+    const raw = (err instanceof Error ? err.message : String(err ?? '')).toLowerCase();
+    return (
+      raw.includes('409') ||
+      raw.includes('sudah memiliki akun') ||
+      raw.includes('sudah tertaut') ||
+      raw.includes('already linked')
+    );
   }
 
   protected promptDelete(emp: EmployeeWithDepartment): void {
@@ -1012,20 +1196,22 @@ export class AdminEmployeesPageComponent implements OnInit {
         this.employees().filter((e) => e.status === 'active').length,
       );
       this.viewState.set(this.employees().length === 0 ? 'empty' : 'ready');
-      this.toastService.success(`Data karyawan ${target.full_name} berhasil dihapus.`);
       this.deleteTarget.set(null);
+      await this.tryRefreshEmployeesFromServer(target.company_id);
+      this.toastService.success(`Data karyawan ${target.full_name} berhasil dihapus.`);
     } catch (err) {
-      this.toastService.error(
-        err instanceof Error ? err.message : 'Karyawan tidak dapat dihapus.',
-      );
+      this.toastService.error(this.translateQuotaOrRlsError(err));
     } finally {
       this.deleting.set(false);
     }
   }
 
   private translateQuotaOrRlsError(err: unknown): string {
-    const raw = err instanceof Error ? err.message : 'Gagal menyimpan data karyawan.';
+    const raw = err instanceof Error ? err.message : 'Gagal memproses data karyawan.';
     const lower = raw.toLowerCase();
+    if (lower.includes('payroll_items_employee_id_fkey') || lower.includes('foreign key')) {
+      return 'Karyawan tidak dapat dihapus karena sudah tercatat pada riwayat siklus gaji. Ubah status menjadi Nonaktif jika sudah tidak aktif bekerja.';
+    }
     if (lower.includes('kuota') || lower.includes('max_employees') || lower.includes('upgrade')) {
       return raw.includes('Kuota')
         ? raw

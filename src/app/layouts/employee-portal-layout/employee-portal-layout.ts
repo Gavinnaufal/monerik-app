@@ -3,7 +3,6 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { LayoutContextService } from '../../core/services/layout-context.service';
-import { ButtonDirective } from '../../shared/ui/button/button';
 import { IconComponent, MonerikIconName } from '../../shared/ui/icon/icon';
 import { ToastContainerComponent } from '../../shared/ui/toast/toast-container';
 import { ToastService } from '../../shared/ui/toast/toast.service';
@@ -25,7 +24,6 @@ interface EmployeeTabItem {
     RouterLink,
     RouterLinkActive,
     NgOptimizedImage,
-    ButtonDirective,
     IconComponent,
     ToastContainerComponent,
   ],
@@ -61,10 +59,10 @@ interface EmployeeTabItem {
           </a>
           <div class="min-w-0">
             <h1 class="truncate text-sm font-semibold leading-5 text-zinc-950">
-              {{ layoutContext.mobilePageTitle() }}
+              {{ layoutContext.mobilePageTitle() || 'Portal Karyawan' }}
             </h1>
             <p class="truncate text-xs leading-4 text-zinc-600">
-              {{ layoutContext.activeCompany().name }}
+              {{ layoutContext.activeCompany().name || '—' }}
             </p>
           </div>
         </div>
@@ -106,24 +104,23 @@ interface EmployeeTabItem {
           }
         </nav>
 
-        <!-- Right User Pill & Utility Actions -->
+        <!-- Right User Pill & Utility Actions (clean subtle icon controls matching FigCraft 9230) -->
         <div class="flex shrink-0 items-center gap-2">
-          <span class="hidden text-[13px] text-zinc-950 lg:inline">
-            {{ layoutContext.activeProfile().full_name }} &bull; {{ layoutContext.activeCompany().name }}
+          <span class="hidden text-[13px] text-zinc-700 lg:inline">
+            {{ layoutContext.activeProfile().full_name || 'Karyawan' }} &bull;
+            {{ layoutContext.activeCompany().name || '—' }}
           </span>
 
           <button
             type="button"
-            mnkBtn="secondary"
-            size="icon44"
             (click)="onNotificationClick()"
             aria-label="Notifikasi slip gaji dan klaim"
-            class="relative text-zinc-700"
+            class="relative inline-flex h-11 w-11 items-center justify-center rounded-lg text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-950 md:h-9 md:w-9"
           >
-            <mnk-icon name="bell" size="md" />
+            <mnk-icon name="bell" size="sm" />
             @if (layoutContext.unreadNotificationCount() > 0) {
               <span
-                class="absolute top-2.5 right-2.5 h-2 w-2 rounded-full bg-emerald-600 ring-2 ring-white"
+                class="absolute top-2.5 right-2.5 h-2 w-2 rounded-full bg-emerald-600 ring-2 ring-white md:top-2 md:right-2"
                 aria-hidden="true"
               ></span>
             }
@@ -131,12 +128,10 @@ interface EmployeeTabItem {
 
           <button
             type="button"
-            mnkBtn="secondary"
-            size="icon44"
             (click)="onSignOut()"
             aria-label="Keluar dari akun"
             title="Keluar"
-            class="text-zinc-700"
+            class="inline-flex h-11 w-11 items-center justify-center rounded-lg text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-950 md:h-9 md:w-9"
           >
             <mnk-icon name="sign-out" size="sm" />
           </button>

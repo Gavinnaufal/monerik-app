@@ -26,7 +26,7 @@ import { ButtonDirective } from '../../shared/ui/button/button';
         HTTP 404 &bull; HALAMAN TIDAK DITEMUKAN
       </p>
 
-      <h1 class="mt-2 text-xl font-bold leading-7 text-zinc-950">
+      <h1 class="mt-2 text-xl font-medium leading-7 text-zinc-950">
         Halaman yang Anda cari tidak tersedia
       </h1>
 

@@ -121,6 +121,34 @@ export interface MyCompanyStatus {
   name: string;
   status: CompanyStatus;
   plan: PlanTier;
+  max_employees?: number;
+  industry?: string | null;
+  address?: string | null;
+  logo_url?: string | null;
+}
+
+export interface PaidPayslipRpcRow {
+  payroll_item_id: string;
+  payroll_run_id: string;
+  period_month: number;
+  period_year: number;
+  paid_at: string | null;
+  ref_number: string | null;
+  base_salary: number;
+  allowances: number;
+  overtime_bonus: number;
+  reimbursement_total: number;
+  deductions: number;
+  other_deductions: number;
+  net_salary: number;
+  snapshot_bank_name: string;
+  snapshot_bank_account: string;
+  employee_code: string;
+  employee_name: string;
+  job_title: string;
+  company_name: string;
+  company_address: string | null;
+  company_logo_url: string | null;
 }
 
 export interface AdminDashboardTrendPoint {

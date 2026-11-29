@@ -15,51 +15,50 @@ export interface TopbarQuickAction {
 
 const SIDEBAR_STORAGE_KEY = 'monerik.sidebar.collapsed';
 
+function createEmptyCompany(): Company {
+  return {
+    id: '',
+    name: '',
+    industry: null,
+    address: null,
+    logo_url: null,
+    plan: 'starter',
+    status: 'active',
+    max_employees: 0,
+    created_at: '',
+  };
+}
+
+function createEmptyProfile(): Profile {
+  return {
+    id: '',
+    company_id: null,
+    role: 'employee',
+    full_name: '',
+    email: '',
+    created_at: '',
+  };
+}
+
 /**
  * Holds UI-only layout shell context (active profile, active company indicator,
  * sidebar collapse preference, breadcrumbs, and topbar quick-action slot).
- * Contains zero payroll calculation or reimbursement locking logic.
+ * Starts empty (no demo placeholders) and resets on sign-out or user switch.
  */
 @Injectable({
   providedIn: 'root',
 })
 export class LayoutContextService {
-  readonly activeCompany = signal<Company>({
-    id: 'comp-demo-001',
-    name: 'PT Kreasi Nusantara Digital',
-    industry: 'Teknologi Finansial',
-    address: null,
-    logo_url: null,
-    plan: 'pro',
-    status: 'active',
-    max_employees: 100,
-    created_at: '2026-08-01T08:00:00Z',
-  });
+  readonly activeCompany = signal<Company>(createEmptyCompany());
+  readonly activeProfile = signal<Profile>(createEmptyProfile());
 
-  readonly activeProfile = signal<Profile>({
-    id: 'prof-admin-001',
-    company_id: 'comp-demo-001',
-    role: 'company_admin',
-    full_name: 'Rina Hartono',
-    email: 'rina.hartono@kreasinusantara.co.id',
-    created_at: '2026-08-01T08:00:00Z',
-  });
+  readonly activeEmployeeCount = signal<number>(0);
+  readonly pendingReimbursementCount = signal<number>(0);
+  readonly unreadNotificationCount = signal<number>(0);
 
-  readonly activeEmployeeCount = signal<number>(42);
-  readonly pendingReimbursementCount = signal<number>(3);
-  readonly unreadNotificationCount = signal<number>(2);
-
-  readonly breadcrumbs = signal<BreadcrumbItem[]>([
-    { label: 'Admin', route: '/admin/dashboard' },
-    { label: 'Dashboard' },
-  ]);
-
-  readonly mobilePageTitle = signal<string>('Slip Gaji');
-  readonly quickAction = signal<TopbarQuickAction | null>({
-    label: 'Buat Siklus Gaji',
-    route: '/admin/payroll',
-    icon: 'plus',
-  });
+  readonly breadcrumbs = signal<BreadcrumbItem[]>([]);
+  readonly mobilePageTitle = signal<string>('');
+  readonly quickAction = signal<TopbarQuickAction | null>(null);
 
   readonly sidebarCollapsed = signal<boolean>(this.readStoredCollapseState());
 
@@ -73,13 +72,34 @@ export class LayoutContextService {
   });
 
   readonly roleLabel = computed(() => {
+    const prof = this.activeProfile();
+    if (!prof.id) return '';
     const roleMap: Record<UserRole, string> = {
       company_admin: 'Company Admin',
       superadmin: 'Superadmin',
       employee: 'Karyawan',
     };
-    return roleMap[this.activeProfile().role];
+    return roleMap[prof.role];
   });
+
+  resetContext(): void {
+    this.activeCompany.set(createEmptyCompany());
+    this.activeProfile.set(createEmptyProfile());
+    this.activeEmployeeCount.set(0);
+    this.pendingReimbursementCount.set(0);
+    this.unreadNotificationCount.set(0);
+    this.breadcrumbs.set([]);
+    this.mobilePageTitle.set('');
+    this.quickAction.set(null);
+  }
+
+  syncCompany(company: Company | null): void {
+    this.activeCompany.set(company ?? createEmptyCompany());
+  }
+
+  syncProfile(profile: Profile | null): void {
+    this.activeProfile.set(profile ?? createEmptyProfile());
+  }
 
   setSidebarCollapsed(collapsed: boolean): void {
     this.sidebarCollapsed.set(collapsed);
@@ -100,34 +120,23 @@ export class LayoutContextService {
     this.quickAction.set(quickAction);
   }
 
-  setRoleContext(role: UserRole): void {
-    const presets: Record<UserRole, Profile> = {
-      company_admin: {
-        id: 'prof-admin-001',
-        company_id: 'comp-demo-001',
-        role: 'company_admin',
-        full_name: 'Rina Hartono',
-        email: 'rina.hartono@kreasinusantara.co.id',
-        created_at: '2026-08-01T08:00:00Z',
-      },
-      superadmin: {
-        id: 'prof-super-001',
-        company_id: null,
-        role: 'superadmin',
-        full_name: 'Dimas Pratama',
-        email: 'dimas@monerik.id',
-        created_at: '2026-07-01T08:00:00Z',
-      },
-      employee: {
-        id: 'prof-emp-001',
-        company_id: 'comp-demo-001',
-        role: 'employee',
-        full_name: 'Budi Santoso',
-        email: 'budi.santoso@kreasinusantara.co.id',
-        created_at: '2026-08-15T08:00:00Z',
-      },
-    };
-    this.activeProfile.set(presets[role]);
+  setRoleContext(
+    role: UserRole,
+    companyOverride?: Partial<Company>,
+    profileOverride?: Partial<Profile>,
+  ): void {
+    this.activeProfile.set({
+      ...createEmptyProfile(),
+      id: `test-prof-${role}`,
+      role,
+      ...profileOverride,
+    });
+    if (companyOverride) {
+      this.activeCompany.set({
+        ...createEmptyCompany(),
+        ...companyOverride,
+      });
+    }
 
     if (role === 'superadmin') {
       this.setPageMeta(
@@ -141,7 +150,7 @@ export class LayoutContextService {
       this.setPageMeta(
         [{ label: 'Admin', route: '/admin/dashboard' }, { label: 'Dashboard' }],
         'Dashboard',
-        { label: 'Buat Siklus Gaji', route: '/admin/payroll', icon: 'plus' },
+        null,
       );
     }
   }

@@ -60,7 +60,7 @@ const STATUS_META: Record<
   },
   suspended: {
     label: 'Suspended',
-    badgeClass: 'border-red-200 bg-zinc-100 text-red-700',
+    badgeClass: 'border-red-200 bg-red-50 text-red-700',
     iconClass: 'text-red-600',
     icon: 'ban',
   },

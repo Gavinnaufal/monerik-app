@@ -1,5 +1,10 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
-import { AuthService } from '../../core/services/auth.service';
+import {
+  AuthService,
+  createProfileReloadTracker,
+  getMatchedProfileSnapshot,
+  resolveAuthProfileForPage,
+} from '../../core/services/auth.service';
 import {
   EmployeePortalDataService,
   EmployeeProfileWithDepartment,
@@ -25,14 +30,9 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-4 lg:space-y-6">
-      <div>
-        <h1 class="text-xl font-semibold tracking-tight text-zinc-950 sm:text-2xl">
-          Profil &amp; Rekening
-        </h1>
-        <p class="mt-0.5 text-xs text-zinc-600 sm:text-sm">
-          Informasi kepegawaian dan rekening bank penerima gaji (read-only dari tabel employees).
-        </p>
-      </div>
+      <h1 class="text-xl font-medium tracking-[-0.01em] text-zinc-950 sm:text-2xl">
+        Profil &amp; Rekening
+      </h1>
 
       <mnk-state-container
         [state]="viewState()"
@@ -48,106 +48,116 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
         (retry)="loadProfile(true)"
       >
         @if (employee(); as emp) {
-          <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <!-- Identity Card (FigCraft 11199) -->
+          <div class="space-y-4">
+            <!-- Top Identity Header Banner (FigCraft 9363) -->
             <section class="rounded-xl border border-zinc-200 bg-white p-5 sm:p-6">
-              <div class="flex items-start justify-between gap-4">
+              <div class="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
                 <div class="flex min-w-0 items-center gap-4">
-                  <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-zinc-100 text-sm font-semibold text-zinc-950">
+                  <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-zinc-950 text-sm font-medium text-white">
                     {{ initials(emp.full_name) }}
                   </div>
                   <div class="min-w-0">
-                    <h2 class="truncate text-base font-semibold text-zinc-950">{{ emp.full_name }}</h2>
-                    <p class="truncate text-xs text-zinc-600">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <h2 class="truncate text-base font-medium text-zinc-950">{{ emp.full_name }}</h2>
+                      <mnk-status-chip [status]="emp.status" />
+                    </div>
+                    <p class="truncate text-xs text-zinc-500">
                       {{ emp.job_title }} &middot; {{ emp.departments?.name ?? 'Umum' }}
                     </p>
                   </div>
                 </div>
-                <mnk-status-chip [status]="emp.status" />
-              </div>
 
-              <dl class="mt-5 grid grid-cols-2 gap-4 border-t border-zinc-200 pt-4 text-xs">
-                <div>
-                  <dt class="text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500">
-                    NIP (employee_code)
-                  </dt>
-                  <dd class="mt-1 font-mono font-semibold text-zinc-950">{{ emp.employee_code }}</dd>
-                </div>
-                <div>
-                  <dt class="text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500">
-                    TANGGAL BERGABUNG
-                  </dt>
-                  <dd class="mt-1 font-semibold text-zinc-950">
-                    {{ formatDate(emp.joined_at || emp.created_at) }}
-                  </dd>
-                </div>
-              </dl>
-            </section>
-
-            <!-- Bank & Masking Card (FigCraft 11211) -->
-            <section class="rounded-xl border border-zinc-200 bg-white p-5 sm:p-6">
-              <h2 class="text-sm font-semibold text-zinc-950">Rekening Penerima Gaji</h2>
-
-              <div class="mt-4 rounded-lg border border-zinc-200 bg-zinc-50 p-4">
-                <p class="text-xs font-medium text-zinc-600">
-                  Bank {{ emp.bank_name }} &middot; a.n. {{ emp.bank_account_holder || emp.full_name }}
-                </p>
-                <p class="mt-1 font-mono tabular-nums text-lg font-semibold text-zinc-950">
-                  {{ showFullBank() ? emp.bank_account_number : maskBank(emp.bank_account_number) }}
-                </p>
-
-                <div class="mt-3 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    mnkBtn="secondary"
-                    size="md"
-                    (click)="showFullBank.set(!showFullBank())"
-                    class="min-h-11"
-                  >
-                    <mnk-icon [name]="showFullBank() ? 'eye-slash' : 'eye'" size="sm" />
-                    <span>{{ showFullBank() ? 'Sembunyikan' : 'Tampilkan' }}</span>
-                  </button>
-                  <button
-                    type="button"
-                    mnkBtn="secondary"
-                    size="md"
-                    (click)="copyBankAccount(emp.bank_account_number)"
-                    class="min-h-11 text-emerald-700"
-                  >
-                    <mnk-icon name="copy" size="sm" />
-                    <span>Salin Nomor Rekening</span>
-                  </button>
-                </div>
+                <dl class="grid grid-cols-2 gap-4 border-t border-zinc-200 pt-4 text-xs sm:grid-cols-3 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
+                  <div>
+                    <dt class="text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500">
+                      ID KARYAWAN
+                    </dt>
+                    <dd class="mt-1 font-mono font-medium text-zinc-950">{{ emp.employee_code }}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500">
+                      TANGGAL BERGABUNG
+                    </dt>
+                    <dd class="mt-1 font-medium text-zinc-950">
+                      {{ formatDate(emp.joined_at || emp.created_at) }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500">
+                      SIKLUS PAYROLL
+                    </dt>
+                    <dd class="mt-1 font-medium text-zinc-950">Bulanan &middot; Tgl 25</dd>
+                  </div>
+                </dl>
               </div>
             </section>
 
-            <!-- Base Salary Card (FigCraft 11228) -->
-            <section class="rounded-xl border border-zinc-200 bg-white p-5 sm:p-6 lg:col-span-2">
-              <h2 class="border-b border-zinc-200 pb-3 text-sm font-semibold text-zinc-950">
-                Struktur Gaji Tetap
-              </h2>
+            <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
+              <!-- Left Col: Bank & Masking Card (FigCraft 9363) -->
+              <section class="rounded-xl border border-zinc-200 bg-white p-5 sm:p-6 lg:col-span-6">
+                <h2 class="text-sm font-medium text-zinc-950">Rekening Penerima Gaji</h2>
 
-              <dl class="mt-4 space-y-3 text-sm">
-                <div class="flex items-center justify-between gap-2">
-                  <dt class="text-zinc-600">Gaji Pokok Bulanan (base_salary)</dt>
-                  <dd class="font-mono tabular-nums font-semibold text-zinc-950">
-                    {{ formatRupiah(emp.base_salary) }}
-                  </dd>
+                <div class="mt-4 rounded-lg border border-zinc-200 bg-zinc-50 p-4">
+                  <p class="text-xs font-medium text-zinc-600">
+                    Bank {{ emp.bank_name }} &middot; a.n. {{ emp.bank_account_holder || emp.full_name }}
+                  </p>
+                  <p class="mt-1.5 font-mono tabular-nums text-lg font-medium text-zinc-950">
+                    {{ showFullBank() ? emp.bank_account_number : maskBank(emp.bank_account_number) }}
+                  </p>
+
+                  <div class="mt-4 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      mnkBtn="secondary"
+                      size="md"
+                      (click)="showFullBank.set(!showFullBank())"
+                      class="min-h-11"
+                    >
+                      <mnk-icon [name]="showFullBank() ? 'eye-slash' : 'eye'" size="sm" />
+                      <span>{{ showFullBank() ? 'Sembunyikan' : 'Tampilkan' }}</span>
+                    </button>
+                    <button
+                      type="button"
+                      mnkBtn="secondary"
+                      size="md"
+                      (click)="copyBankAccount(emp.bank_account_number)"
+                      class="min-h-11 text-emerald-700"
+                    >
+                      <mnk-icon name="copy" size="sm" />
+                      <span>Salin Nomor Rekening</span>
+                    </button>
+                  </div>
                 </div>
-                <div class="flex items-center justify-between gap-2">
-                  <dt class="text-zinc-600">Tunjangan Tetap (fixed_allowance)</dt>
-                  <dd class="font-mono tabular-nums font-semibold text-zinc-950">
-                    {{ formatRupiah(emp.fixed_allowance) }}
-                  </dd>
-                </div>
-                <div class="flex items-center justify-between gap-2">
-                  <dt class="text-zinc-600">Potongan Tetap (fixed_deduction)</dt>
-                  <dd class="font-mono tabular-nums font-semibold text-red-700">
-                    {{ formatRupiah(emp.fixed_deduction) }}
-                  </dd>
-                </div>
-              </dl>
-            </section>
+              </section>
+
+              <!-- Right Col: Fixed Compensation Card (FigCraft 9363) -->
+              <section class="rounded-xl border border-zinc-200 bg-white p-5 sm:p-6 lg:col-span-6">
+                <h2 class="border-b border-zinc-200 pb-3 text-sm font-medium text-zinc-950">
+                  Struktur Kompensasi Tetap
+                </h2>
+
+                <dl class="mt-4 space-y-3.5 text-sm">
+                  <div class="flex items-center justify-between gap-2">
+                    <dt class="text-zinc-600">Gaji Pokok Bulanan</dt>
+                    <dd class="fintech-number font-medium text-zinc-950">
+                      {{ formatRupiah(emp.base_salary) }}
+                    </dd>
+                  </div>
+                  <div class="flex items-center justify-between gap-2">
+                    <dt class="text-zinc-600">Tunjangan Tetap</dt>
+                    <dd class="fintech-number font-medium text-emerald-700">
+                      +{{ formatRupiah(emp.fixed_allowance) }}
+                    </dd>
+                  </div>
+                  <div class="flex items-center justify-between gap-2 border-t border-zinc-100 pt-3">
+                    <dt class="text-zinc-600">Potongan Tetap (BPJS &amp; Pajak)</dt>
+                    <dd class="fintech-number font-medium text-red-700">
+                      -{{ formatRupiah(emp.fixed_deduction) }}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            </div>
           </div>
         }
       </mnk-state-container>
@@ -172,22 +182,21 @@ export class EmployeeProfilePageComponent implements OnInit {
   protected readonly employee = signal<EmployeeProfileWithDepartment | null>(null);
   protected readonly showFullBank = signal(false);
 
+  private readonly reloadTracker = createProfileReloadTracker(this.authService, () => {
+    void this.loadProfile();
+  });
+
   ngOnInit(): void {
     this.layoutContext.setPageMeta(
       [{ label: 'Portal Karyawan' }, { label: 'Profil & Rekening' }],
       'Profil & Rekening',
       null,
     );
+    this.reloadTracker.markInit(this.authService.profile()?.id ?? null);
     void this.loadProfile();
   }
 
   protected async loadProfile(isRetry = false): Promise<void> {
-    const profileId = this.authService.profile()?.id;
-    if (!profileId) {
-      this.viewState.set('error');
-      return;
-    }
-
     if (isRetry) {
       this.retrying.set(true);
     } else {
@@ -195,7 +204,16 @@ export class EmployeeProfilePageComponent implements OnInit {
     }
 
     try {
-      const emp = await this.empData.getOwnEmployeeProfile(profileId);
+      const profile =
+        getMatchedProfileSnapshot(this.authService) ?? (await resolveAuthProfileForPage(this.authService));
+      this.reloadTracker.markLoaded(profile?.id ?? null);
+      const profileId = profile?.id;
+      if (!profileId) {
+        this.viewState.set('error');
+        return;
+      }
+
+      const emp = await this.empData.getOwnEmployeeProfile(profileId, isRetry);
       this.employee.set(emp);
       this.viewState.set(emp ? 'ready' : 'empty');
 

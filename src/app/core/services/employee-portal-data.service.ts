@@ -1,16 +1,10 @@
 import { inject, Injectable } from '@angular/core';
-import { Employee, PayrollItem, PayrollRun, Reimbursement } from '../models/database.types';
+import { Employee, PaidPayslipRpcRow, Reimbursement } from '../models/database.types';
+import { AuthService } from './auth.service';
 import { SupabaseService } from './supabase';
 
 export interface EmployeeProfileWithDepartment extends Employee {
   departments?: { name: string } | null;
-}
-
-export interface EmployeePayslipRow extends PayrollItem {
-  payroll_runs?: Pick<
-    PayrollRun,
-    'id' | 'period_month' | 'period_year' | 'status' | 'total_disbursed' | 'paid_at'
-  > | null;
 }
 
 @Injectable({
@@ -18,43 +12,94 @@ export interface EmployeePayslipRow extends PayrollItem {
 })
 export class EmployeePortalDataService {
   private readonly supabase = inject(SupabaseService);
+  private readonly authService = inject(AuthService, { optional: true });
 
-  async getOwnEmployeeProfile(profileId: string): Promise<EmployeeProfileWithDepartment | null> {
-    const { data, error } = await this.supabase.client
-      .from('employees')
-      .select(
-        'id, company_id, profile_id, department_id, employee_code, full_name, job_title, employment_type, base_salary, fixed_allowance, fixed_deduction, bank_name, bank_account_number, bank_account_holder, status, joined_at, created_at, departments(name)',
-      )
-      .eq('profile_id', profileId)
-      .maybeSingle();
+  private cachedProfileId: string | null = null;
+  private cachedEmployee: EmployeeProfileWithDepartment | null = null;
+  private inFlightProfile: {
+    profileId: string;
+    promise: Promise<EmployeeProfileWithDepartment | null>;
+  } | null = null;
 
-    if (error) throw new Error(error.message);
-    return (data as unknown as EmployeeProfileWithDepartment | null) ?? null;
+  constructor() {
+    this.authService?.onSignOut(() => this.clearProfileCache());
   }
 
-  async getOwnPaidPayslips(employeeId: string): Promise<EmployeePayslipRow[]> {
-    const { data, error } = await this.supabase.client
-      .from('payroll_items')
-      .select(
-        'id, company_id, payroll_run_id, employee_id, base_salary, allowances, overtime_bonus, reimbursement_total, deductions, other_deductions, net_salary, ref_number, snapshot_bank_name, snapshot_bank_account, created_at, payroll_runs!inner(id, period_month, period_year, status, total_disbursed, paid_at)',
-      )
-      .eq('employee_id', employeeId)
-      .eq('payroll_runs.status', 'paid')
-      .order('created_at', { ascending: false });
-
-    if (error) throw new Error(error.message);
-    return (data ?? []) as unknown as EmployeePayslipRow[];
+  clearProfileCache(): void {
+    this.cachedProfileId = null;
+    this.cachedEmployee = null;
+    this.inFlightProfile = null;
   }
 
-  async getOwnReimbursements(employeeId: string): Promise<Reimbursement[]> {
-    const { data, error } = await this.supabase.client
+  async getOwnEmployeeProfile(
+    profileId: string,
+    forceRefresh = false,
+  ): Promise<EmployeeProfileWithDepartment | null> {
+    if (this.cachedProfileId && this.cachedProfileId !== profileId) {
+      this.clearProfileCache();
+    }
+
+    if (!forceRefresh && this.cachedProfileId === profileId && this.cachedEmployee !== null) {
+      return this.cachedEmployee;
+    }
+
+    if (!forceRefresh && this.inFlightProfile?.profileId === profileId) {
+      return this.inFlightProfile.promise;
+    }
+
+    let request!: Promise<EmployeeProfileWithDepartment | null>;
+    request = (async (): Promise<EmployeeProfileWithDepartment | null> => {
+      const { data, error } = await this.supabase.client
+        .from('employees')
+        .select(
+          'id, company_id, profile_id, department_id, employee_code, full_name, job_title, employment_type, base_salary, fixed_allowance, fixed_deduction, bank_name, bank_account_number, bank_account_holder, status, joined_at, created_at, departments(name)',
+        )
+        .eq('profile_id', profileId)
+        .maybeSingle();
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      const resolved = (data as unknown as EmployeeProfileWithDepartment | null) ?? null;
+      // Cache strictly non-null records; unlinked null results must never be cached.
+      if (resolved !== null) {
+        this.cachedProfileId = profileId;
+        this.cachedEmployee = resolved;
+      } else if (this.cachedProfileId === profileId) {
+        this.cachedEmployee = null;
+      }
+      return resolved;
+    })().finally(() => {
+      if (this.inFlightProfile?.promise === request) {
+        this.inFlightProfile = null;
+      }
+    });
+
+    this.inFlightProfile = { profileId, promise: request };
+    return request;
+  }
+
+  async getOwnPaidPayslips(): Promise<PaidPayslipRpcRow[]> {
+    const { data, error } = await this.supabase.client.rpc('get_my_paid_payslips');
+
+    if (error) throw new Error(error.message);
+    return (data ?? []) as PaidPayslipRpcRow[];
+  }
+
+  async getOwnReimbursements(employeeId?: string): Promise<Reimbursement[]> {
+    let query = this.supabase.client
       .from('reimbursements')
       .select(
         'id, company_id, employee_id, title, category, amount, receipt_url, status, reviewed_by, payroll_item_id, created_at',
       )
-      .eq('employee_id', employeeId)
       .order('created_at', { ascending: false });
 
+    if (employeeId) {
+      query = query.eq('employee_id', employeeId);
+    }
+
+    const { data, error } = await query;
     if (error) throw new Error(error.message);
     return (data ?? []) as Reimbursement[];
   }

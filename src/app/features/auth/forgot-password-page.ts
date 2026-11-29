@@ -28,20 +28,19 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
   template: `
     <div class="mx-auto w-full max-w-[440px]">
       <section class="rounded-xl border border-zinc-200 bg-white p-6 sm:p-8">
-        <img
-          ngSrc="assets/brand/monerik-lockup-light.svg"
-          alt="Monerik"
-          width="141"
-          height="32"
-          class="h-8 w-auto"
-        />
+        <a routerLink="/" aria-label="Kembali ke beranda Monerik" class="inline-flex rounded-lg">
+          <img
+            ngSrc="assets/brand/monerik-lockup-light.svg"
+            alt="Monerik"
+            width="141"
+            height="32"
+            class="h-8 w-auto"
+          />
+        </a>
 
-        <h1 class="mt-5 text-[22px] font-bold leading-[30px] tracking-tight text-zinc-950">
+        <h1 class="mt-5 text-[22px] font-medium leading-[30px] tracking-tight text-zinc-950">
           Atur Ulang Kata Sandi
         </h1>
-        <p class="mt-1.5 text-sm leading-6 text-zinc-600">
-          Masukkan email kerja Anda. Kami akan mengirimkan tautan pemulihan kata sandi ke kotak masuk Anda.
-        </p>
 
         @if (serverError()) {
           <div class="mt-4">

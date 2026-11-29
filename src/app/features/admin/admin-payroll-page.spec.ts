@@ -171,4 +171,139 @@ describe('AdminPayrollPageComponent', () => {
     expect(getRunsSpy).toHaveBeenCalledTimes(2);
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Rp 15.350.000');
   });
+
+  it('shows inline error + retry button when selectRun fails to load payroll_items and recovers on retry', async () => {
+    const { fixture, mockData } = setup({ runs: [sampleRun], items: [sampleItem] });
+    mockData.getPayrollItems
+      .mockRejectedValueOnce(new Error('Gagal mengambil baris item'))
+      .mockResolvedValueOnce([sampleItem]);
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Gagal memuat daftar slip gaji');
+    expect(el.textContent).toContain('Gagal mengambil baris item');
+
+    const retryBtn = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Coba Lagi'),
+    );
+    expect(retryBtn).toBeTruthy();
+    retryBtn?.click();
+
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    fixture.detectChanges();
+
+    expect(mockData.getPayrollItems).toHaveBeenCalledTimes(2);
+    expect(el.textContent).toContain('Budi Santoso');
+    expect(el.textContent).toContain('MNR-202611-0001');
+  });
+
+  it('automatically switches selectedRun to newly generated payroll run from RPC without needing F5', async () => {
+    const olderRun: PayrollRun = {
+      ...sampleRun,
+      id: 'run-oct',
+      period_month: 10,
+      period_year: 2026,
+      status: 'paid',
+      total_disbursed: 12000000,
+    };
+    const newRun: PayrollRun = {
+      ...sampleRun,
+      id: 'run-nov',
+      period_month: 11,
+      period_year: 2026,
+      status: 'draft',
+      total_disbursed: 14850000,
+    };
+
+    const { fixture, getRunsSpy, generateSpy, mockData } = setup({
+      runs: [olderRun],
+      items: [sampleItem],
+    });
+    generateSpy.mockResolvedValueOnce('run-nov');
+    getRunsSpy.mockResolvedValueOnce([olderRun]).mockResolvedValueOnce([newRun, olderRun]);
+    mockData.getPayrollItems
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ ...sampleItem, payroll_run_id: 'run-nov' }]);
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Oktober 2026');
+
+    const genBtn = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find(
+      (b) => b.textContent?.includes('Buat Siklus Gaji'),
+    );
+    expect(genBtn).toBeTruthy();
+    genBtn?.click();
+
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    fixture.detectChanges();
+
+    expect(generateSpy).toHaveBeenCalledWith(11, 2026);
+    expect(mockData.getPayrollItems).toHaveBeenLastCalledWith('run-nov');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Alur Siklus Gaji — November 2026');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('MNR-202611-0001');
+  });
+
+  it('updates DOM input and server totals deterministically across 3 consecutive saveItemAdjustment clicks', async () => {
+    const itemV1: PayrollItemWithEmployee = { ...sampleItem, overtime_bonus: 1000000, net_salary: 15350000 };
+    const itemV2: PayrollItemWithEmployee = { ...sampleItem, overtime_bonus: 1500000, net_salary: 15850000 };
+    const itemV3: PayrollItemWithEmployee = { ...sampleItem, overtime_bonus: 2000000, net_salary: 16350000 };
+    const runV1: PayrollRun = { ...sampleRun, total_disbursed: 15350000 };
+    const runV2: PayrollRun = { ...sampleRun, total_disbursed: 15850000 };
+    const runV3: PayrollRun = { ...sampleRun, total_disbursed: 16350000 };
+
+    const { fixture, getRunsSpy, mockData } = setup({ runs: [sampleRun], items: [sampleItem] });
+    getRunsSpy
+      .mockResolvedValueOnce([sampleRun])
+      .mockResolvedValueOnce([runV1])
+      .mockResolvedValueOnce([runV2])
+      .mockResolvedValueOnce([runV3]);
+    mockData.getPayrollItems
+      .mockResolvedValueOnce([sampleItem])
+      .mockResolvedValueOnce([itemV1])
+      .mockResolvedValueOnce([itemV2])
+      .mockResolvedValueOnce([itemV3]);
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const steps: [string, string, number, string][] = [
+      ['1000000', 'Rp 1.000.000', 1000000, 'Rp 15.350.000'],
+      ['1500000', 'Rp 1.500.000', 1500000, 'Rp 15.850.000'],
+      ['2000000', 'Rp 2.000.000', 2000000, 'Rp 16.350.000'],
+    ];
+
+    for (const [rawInput, formattedInput, expectedArg, expectedCurrency] of steps) {
+      const overtimeInput = el.querySelector('#adj-overtime') as HTMLInputElement;
+      expect(overtimeInput).toBeTruthy();
+      overtimeInput.value = rawInput;
+      overtimeInput.dispatchEvent(new Event('input'));
+      expect(overtimeInput.value).toBe(formattedInput);
+      fixture.detectChanges();
+
+      const saveBtn = Array.from(el.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Simpan Penyesuaian Baris'),
+      );
+      saveBtn?.click();
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      fixture.detectChanges();
+
+      expect(mockData.updatePayrollItemAdjustment).toHaveBeenLastCalledWith('item-0042', expectedArg, 335000);
+      expect(overtimeInput.value).toBe(formattedInput);
+      expect(el.textContent).toContain(expectedCurrency);
+    }
+  });
 });

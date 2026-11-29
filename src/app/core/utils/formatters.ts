@@ -48,6 +48,20 @@ export function formatRupiah(amount: number, withPlusSign = false): string {
 }
 
 /**
+ * Extracts non-negative integer Rupiah amount from a formatted or raw string
+ * (e.g. `"Rp 12.500.000"` or `"12500000"` -> `12500000`).
+ */
+export function parseRupiahDigits(raw: string | number | null | undefined): number {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
+  }
+  const digits = String(raw ?? '').replace(/\D+/g, '');
+  if (!digits) return 0;
+  const parsed = Number.parseInt(digits.slice(0, 15), 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+/**
  * Formats ISO date string into Indonesian 3-letter month format: `25 Nov 2026`.
  */
 export function formatDateId(value: string | Date | null | undefined): string {

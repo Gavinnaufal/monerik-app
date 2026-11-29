@@ -60,10 +60,10 @@ interface SidebarNavItem {
       class="fixed inset-y-0 left-0 z-40 flex shrink-0 flex-col justify-between border-r border-zinc-200 bg-white transition-[width,transform] duration-200 ease-out motion-reduce:transition-none md:static"
     >
       <div class="flex min-h-0 flex-1 flex-col">
-        <!-- Brand Header Row (64px) -->
+        <!-- Brand Header Row (64px, seamless per FigCraft 8046) -->
         <div
           [class]="effectiveCollapsed() ? 'justify-center px-3' : 'justify-between px-4'"
-          class="flex h-16 shrink-0 items-center border-b border-zinc-200"
+          class="flex h-16 shrink-0 items-center"
         >
           @if (effectiveCollapsed()) {
             <a
@@ -100,7 +100,7 @@ interface SidebarNavItem {
               (click)="layoutContext.toggleSidebarCollapsed()"
               aria-label="Kecilkan sidebar menjadi 72px"
               title="Kecilkan sidebar (72px)"
-              class="hidden h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-950 lg:inline-flex"
+              class="hidden h-8 w-8 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-950 lg:inline-flex"
             >
               <mnk-icon name="angle-double-left" size="sm" />
             </button>
@@ -130,70 +130,77 @@ interface SidebarNavItem {
           </div>
         }
 
-        <!-- Tenant Switcher / Role Indicator (FigCraft Sidebar/TenantSwitcher fill=#F4F4F5) -->
-        <div [class]="effectiveCollapsed() ? 'px-3 pt-3' : 'px-3 pt-4'">
+        <!-- Tenant Switcher (FigCraft Sidebar/TenantSwitcher 8061: #F4F4F5, company name top + role caption below) -->
+        <div [class]="effectiveCollapsed() ? 'px-3 pt-2' : 'px-3 pt-1'">
           @if (isSuperadmin()) {
             @if (effectiveCollapsed()) {
               <div
                 title="SUPERADMIN • Platform Governance"
-                class="flex h-10 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700"
+                class="flex h-10 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-100 text-emerald-700"
               >
                 <mnk-icon name="shield" size="sm" />
               </div>
             } @else {
-              <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5">
+              <div class="rounded-lg border border-zinc-200 bg-zinc-100 px-3 py-2.5">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-[11px] font-medium uppercase tracking-[0.06em] text-emerald-700">
-                    SUPERADMIN
+                  <span class="truncate text-[13px] font-medium text-zinc-950">
+                    Platform Monerik
                   </span>
-                  <span class="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                    <span class="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true"></span>
-                    Platform
-                  </span>
+                  <mnk-icon name="chevron-down" size="xs" class="text-zinc-500" />
                 </div>
-                <p class="mt-1 truncate text-xs font-medium text-zinc-700">
-                  Tata Kelola Tenant SaaS
+                <p class="mt-0.5 text-[11px] font-medium uppercase tracking-[0.04em] text-emerald-700">
+                  SUPERADMIN
                 </p>
               </div>
             }
           } @else {
             @if (effectiveCollapsed()) {
               <div
-                [title]="layoutContext.activeCompany().name + ' (' + companyStatusLabel() + ')'"
-                class="flex h-10 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-100 text-xs font-semibold text-zinc-950"
+                [title]="(layoutContext.activeCompany().name || 'Workspace') + ' (' + companyStatusLabel() + ')'"
+                class="flex h-10 items-center justify-center overflow-hidden rounded-lg border border-zinc-200 bg-white text-xs font-medium text-zinc-950"
               >
-                {{ companyInitials() }}
+                @if (companyLogoUrl(); as logo) {
+                  <img
+                    [src]="logo"
+                    [alt]="'Logo ' + (layoutContext.activeCompany().name || 'Perusahaan')"
+                    (error)="onLogoError(logo)"
+                    class="h-full w-full object-contain p-1"
+                  />
+                } @else {
+                  <span>{{ companyInitials() }}</span>
+                }
               </div>
             } @else {
               <div class="rounded-lg border border-zinc-200 bg-zinc-100 px-3 py-2.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-[11px] font-medium uppercase tracking-[0.04em] text-emerald-700">
-                    COMPANY ADMIN
-                  </span>
-                  <span
-                    [class]="
-                      layoutContext.activeCompany().status === 'active'
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                        : 'border-red-200 bg-red-50 text-red-700'
-                    "
-                    class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium"
-                  >
-                    <span
-                      [class]="
-                        layoutContext.activeCompany().status === 'active' ? 'bg-emerald-600' : 'bg-red-600'
-                      "
-                      class="h-1.5 w-1.5 rounded-full"
-                      aria-hidden="true"
-                    ></span>
-                    {{ companyStatusLabel() }}
-                  </span>
+                <div class="flex items-center gap-2.5">
+                  <div class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-zinc-200 bg-white text-xs font-medium text-emerald-700">
+                    @if (companyLogoUrl(); as logo) {
+                      <img
+                        [src]="logo"
+                        [alt]="'Logo ' + (layoutContext.activeCompany().name || 'Perusahaan')"
+                        (error)="onLogoError(logo)"
+                        class="h-full w-full object-contain p-0.5"
+                      />
+                    } @else {
+                      <span>{{ companyInitials() }}</span>
+                    }
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <p class="truncate text-[13px] font-medium text-zinc-950">
+                      {{ layoutContext.activeCompany().name || 'Workspace Monerik' }}
+                    </p>
+                    <div class="mt-0.5 flex items-center justify-between gap-2">
+                      <span class="text-[11px] font-medium uppercase tracking-[0.04em] text-emerald-700">
+                        COMPANY ADMIN
+                      </span>
+                      @if (layoutContext.activeCompany().status !== 'active') {
+                        <span class="text-[11px] font-medium text-red-700">
+                          {{ companyStatusLabel() }}
+                        </span>
+                      }
+                    </div>
+                  </div>
                 </div>
-                <p class="mt-1 truncate text-[13px] font-semibold text-zinc-950">
-                  {{ layoutContext.activeCompany().name }}
-                </p>
-                <p class="mt-0.5 text-[11px] text-zinc-600">
-                  Paket {{ layoutContext.activeCompany().plan }}
-                </p>
               </div>
             }
           }
@@ -241,13 +248,13 @@ interface SidebarNavItem {
         </nav>
       </div>
 
-      <!-- Sidebar User Footer -->
-      <div class="shrink-0 border-t border-zinc-200 p-3">
+      <!-- Sidebar User Footer (FigCraft 8107: clean hairline divider + name + uppercase role) -->
+      <div class="shrink-0 border-t border-zinc-200 px-3 py-3">
         @if (effectiveCollapsed()) {
           <div class="flex flex-col items-center gap-2">
             <div
               [title]="layoutContext.activeProfile().full_name"
-              class="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-950 text-xs font-medium text-white"
+              class="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-xs font-medium text-zinc-950"
             >
               {{ layoutContext.initials() }}
             </div>
@@ -262,26 +269,21 @@ interface SidebarNavItem {
             </button>
           </div>
         } @else {
-          <div class="flex items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-zinc-50 p-2.5">
-            <div class="flex min-w-0 items-center gap-2.5">
-              <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-950 text-xs font-medium text-white">
-                {{ layoutContext.initials() }}
-              </div>
-              <div class="min-w-0">
-                <p class="truncate text-xs font-medium text-zinc-950">
-                  {{ layoutContext.activeProfile().full_name }}
-                </p>
-                <p class="truncate text-[11px] text-zinc-600">
-                  {{ layoutContext.roleLabel() }}
-                </p>
-              </div>
+          <div class="flex items-center justify-between gap-2 px-1">
+            <div class="min-w-0">
+              <p class="truncate text-[13px] font-medium text-zinc-950">
+                {{ layoutContext.activeProfile().full_name || 'Pengguna' }}
+              </p>
+              <p class="mt-0.5 truncate text-[11px] font-medium uppercase tracking-[0.04em] text-zinc-500">
+                {{ layoutContext.roleLabel() || 'MEMUAT...' }}
+              </p>
             </div>
             <button
               type="button"
               (click)="onSignOut()"
               aria-label="Keluar dari akun"
               title="Keluar"
-              class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-white hover:text-zinc-950"
+              class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-950"
             >
               <mnk-icon name="sign-out" size="sm" />
             </button>
@@ -370,9 +372,18 @@ export class AppShellLayoutComponent {
   protected readonly layoutContext = inject(LayoutContextService);
 
   protected readonly mobileDrawerOpen = signal(false);
+  protected readonly failedLogoUrl = signal<string | null>(null);
   protected readonly viewportWidth = signal(
     typeof window !== 'undefined' ? window.innerWidth : 1440,
   );
+
+  protected readonly companyLogoUrl = computed(() => {
+    const raw = this.layoutContext.activeCompany().logo_url?.trim() || null;
+    if (!raw || raw === this.failedLogoUrl()) {
+      return null;
+    }
+    return raw;
+  });
 
   protected readonly isTabletAutoCollapsed = computed(() => {
     const width = this.viewportWidth();
@@ -477,6 +488,10 @@ export class AppShellLayoutComponent {
 
   protected closeMobileDrawer(): void {
     this.mobileDrawerOpen.set(false);
+  }
+
+  protected onLogoError(url: string): void {
+    this.failedLogoUrl.set(url);
   }
 
   protected triggerQuickAction(): void {

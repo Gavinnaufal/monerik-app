@@ -1,4 +1,5 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, effect, inject, Injectable, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { Session, User } from '@supabase/supabase-js';
 import {
   Company,
@@ -16,13 +17,118 @@ export function isValidUserRole(role: unknown): role is UserRole {
   return typeof role === 'string' && VALID_ROLES.includes(role as UserRole);
 }
 
+export const AUTH_RESOLVE_TIMEOUT_MS = 10_000;
+
 export interface AuthSignInResult {
   profile: Profile | null;
   errorMessage: string | null;
 }
 
+export interface ProfileReloadTracker {
+  markInit(initialProfileId: string | null): void;
+  markLoaded(profileId: string | null): void;
+}
+
 /**
- * Manages Supabase Auth session hydration, `profiles` + `get_my_company_status()` lookup,
+ * Returns the cached profile synchronously only when it matches the active session user
+ * (prevents using stale cross-user profile data).
+ */
+export function getMatchedProfileSnapshot(
+  authService: Pick<AuthService, 'profile'> & Partial<Pick<AuthService, 'session'>>,
+): Profile | null {
+  const existing = authService.profile();
+  if (!existing) {
+    return null;
+  }
+
+  const sessionUserId =
+    typeof authService.session === 'function' ? authService.session()?.user?.id ?? null : null;
+
+  if (sessionUserId && existing.id !== sessionUserId) {
+    return null;
+  }
+
+  return existing;
+}
+
+/**
+ * Shared page-level helper: verifies that cached `profile()` matches `session()?.user.id`,
+ * waits for auth initialization / profile reload if needed, and times out cleanly so
+ * pages never hang indefinitely on skeleton loading.
+ */
+export async function resolveAuthProfileForPage(
+  authService: Pick<AuthService, 'profile'> &
+    Partial<Pick<AuthService, 'session' | 'ensureInitialized' | 'resolveCurrentProfile'>>,
+  timeoutMs = AUTH_RESOLVE_TIMEOUT_MS,
+): Promise<Profile | null> {
+  const matched = getMatchedProfileSnapshot(authService);
+  if (matched) {
+    return matched;
+  }
+
+  const resolvePromise = (async (): Promise<Profile | null> => {
+    if (typeof authService.resolveCurrentProfile === 'function') {
+      return authService.resolveCurrentProfile();
+    }
+
+    if (typeof authService.ensureInitialized === 'function') {
+      await authService.ensureInitialized();
+    }
+
+    return getMatchedProfileSnapshot(authService) ?? authService.profile();
+  })();
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error('Waktu verifikasi sesi habis. Klik Coba Lagi untuk memuat ulang.'));
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([resolvePromise, timeoutPromise]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
+
+/**
+ * Registers an Angular signal effect that reloads page data when `profile()?.id`
+ * becomes available or switches to a different user, without double-loading on initial open.
+ */
+export function createProfileReloadTracker(
+  authService: Pick<AuthService, 'profile'> | null | undefined,
+  onProfileReadyOrChanged: () => void,
+): ProfileReloadTracker {
+  let initialized = false;
+  let lastProfileId: string | null = null;
+
+  effect(() => {
+    const nextId = authService?.profile()?.id ?? null;
+    if (!initialized) {
+      return;
+    }
+    if (nextId && nextId !== lastProfileId) {
+      lastProfileId = nextId;
+      onProfileReadyOrChanged();
+    }
+  });
+
+  return {
+    markInit(initialProfileId: string | null): void {
+      initialized = true;
+      lastProfileId = initialProfileId;
+    },
+    markLoaded(profileId: string | null): void {
+      lastProfileId = profileId;
+    },
+  };
+}
+
+/**
+ * Manages Supabase Auth session hydration, expanded `get_my_company_status()` lookup,
  * pending-company onboarding completion after email verification, and role-based routing.
  * Uses only SUPABASE_URL and SUPABASE_ANON_KEY.
  */
@@ -32,9 +138,13 @@ export interface AuthSignInResult {
 export class AuthService {
   private readonly supabase = inject(SupabaseService);
   private readonly layoutContext = inject(LayoutContextService);
+  private readonly router = inject(Router, { optional: true });
 
   private initPromise: Promise<void> | null = null;
   private authListenerRegistered = false;
+  private bootstrapping = false;
+  private inFlightProfile: { userId: string; promise: Promise<Profile | null> } | null = null;
+  private readonly signOutListeners = new Set<() => void>();
 
   readonly initialized = signal(false);
   readonly session = signal<Session | null>(null);
@@ -43,6 +153,17 @@ export class AuthService {
 
   readonly isAuthenticated = computed(() => this.session() !== null);
   readonly currentRole = computed<UserRole | null>(() => this.profile()?.role ?? null);
+
+  onSignOut(listener: () => void): () => void {
+    this.signOutListeners.add(listener);
+    return () => this.signOutListeners.delete(listener);
+  }
+
+  private notifySignOut(): void {
+    for (const listener of this.signOutListeners) {
+      listener();
+    }
+  }
 
   ensureInitialized(): Promise<void> {
     if (this.initialized()) {
@@ -87,6 +208,11 @@ export class AuthService {
           profile: null,
           errorMessage: this.translateAuthError(error?.message),
         };
+      }
+
+      const prevProfileId = this.profile()?.id ?? null;
+      if (prevProfileId && prevProfileId !== data.session.user.id) {
+        this.resetWorkspaceState(false);
       }
 
       let userProfile = await this.refreshAuthenticatedContext(data.session);
@@ -151,9 +277,50 @@ export class AuthService {
     try {
       await this.supabase.client.auth.signOut();
     } finally {
+      this.resetWorkspaceState(true);
+    }
+  }
+
+  private resetWorkspaceState(clearSession: boolean): void {
+    this.inFlightProfile = null;
+    if (clearSession) {
       this.session.set(null);
-      this.profile.set(null);
-      this.company.set(null);
+    }
+    this.profile.set(null);
+    this.company.set(null);
+    this.layoutContext.resetContext();
+    this.notifySignOut();
+  }
+
+  private isPublicRoute(url: string): boolean {
+    if (!url || url === '/') return true;
+    return (
+      url.startsWith('/login') ||
+      url.startsWith('/register-company') ||
+      url.startsWith('/forgot-password') ||
+      url.startsWith('/verify-email') ||
+      url.startsWith('/account-suspended') ||
+      url.startsWith('/403') ||
+      url.startsWith('/500')
+    );
+  }
+
+  private async handleCrossTabUserSwitch(nextUser: User): Promise<void> {
+    if (this.session()?.user?.id !== nextUser.id) {
+      return;
+    }
+
+    const nextProfile = await this.fetchProfileByUserId(nextUser.id, nextUser);
+    if (!nextProfile) {
+      await this.signOut();
+      void this.router?.navigate(['/login']);
+      return;
+    }
+
+    const homeRoute = this.getHomeRouteByRole(nextProfile.role);
+    const currentUrl = this.router?.url ?? '';
+    if (!currentUrl.startsWith('/login') && currentUrl !== homeRoute) {
+      void this.router?.navigate([homeRoute]);
     }
   }
 
@@ -203,14 +370,13 @@ export class AuthService {
   }
 
   private async bootstrapSession(): Promise<void> {
+    this.bootstrapping = true;
     this.registerAuthStateListener();
 
     try {
       const { data, error } = await this.supabase.client.auth.getSession();
       if (error || !data.session) {
-        this.session.set(null);
-        this.profile.set(null);
-        this.company.set(null);
+        this.resetWorkspaceState(true);
         return;
       }
 
@@ -223,9 +389,9 @@ export class AuthService {
         }
       }
     } catch {
-      this.session.set(null);
-      this.profile.set(null);
-      this.company.set(null);
+      this.resetWorkspaceState(true);
+    } finally {
+      this.bootstrapping = false;
     }
   }
 
@@ -235,16 +401,46 @@ export class AuthService {
     }
     this.authListenerRegistered = true;
 
-    this.supabase.client.auth.onAuthStateChange((_event, nextSession) => {
+    this.supabase.client.auth.onAuthStateChange((event, nextSession) => {
+      const prevProfileId = this.profile()?.id ?? null;
       this.session.set(nextSession);
-      if (!nextSession?.user) {
-        this.profile.set(null);
-        this.company.set(null);
+
+      if (event === 'SIGNED_OUT' || !nextSession?.user) {
+        this.resetWorkspaceState(true);
+        if (prevProfileId) {
+          setTimeout(() => {
+            const url = this.router?.url ?? '';
+            if (!this.session() && !this.isPublicRoute(url)) {
+              void this.router?.navigate(['/login']);
+            }
+          }, 0);
+        }
         return;
       }
 
-      if (this.profile()?.id !== nextSession.user.id) {
-        void this.fetchProfileByUserId(nextSession.user.id, nextSession.user);
+      // INITIAL_SESSION is handled once by bootstrapSession() so startup never double-fetches.
+      if (event === 'INITIAL_SESSION' && (this.bootstrapping || this.initialized())) {
+        return;
+      }
+
+      const targetUser = nextSession.user;
+
+      // Multi-tab account switch: clear previous user's state & caches immediately, then load new user & redirect.
+      if (prevProfileId && prevProfileId !== targetUser.id) {
+        this.resetWorkspaceState(false);
+        setTimeout(() => {
+          void this.handleCrossTabUserSwitch(targetUser);
+        }, 0);
+        return;
+      }
+
+      // Never run Supabase queries synchronously inside onAuthStateChange (avoids navigator.locks contention).
+      if (prevProfileId !== targetUser.id) {
+        setTimeout(() => {
+          if (this.session()?.user.id === targetUser.id && this.profile()?.id !== targetUser.id) {
+            void this.fetchProfileByUserId(targetUser.id, targetUser);
+          }
+        }, 0);
       }
     });
   }
@@ -299,6 +495,22 @@ export class AuthService {
   }
 
   private async fetchProfileByUserId(userId: string, _user?: User): Promise<Profile | null> {
+    if (this.inFlightProfile?.userId === userId) {
+      return this.inFlightProfile.promise;
+    }
+
+    let requestPromise!: Promise<Profile | null>;
+    requestPromise = this.executeProfileFetch(userId).finally(() => {
+      if (this.inFlightProfile?.promise === requestPromise) {
+        this.inFlightProfile = null;
+      }
+    });
+
+    this.inFlightProfile = { userId, promise: requestPromise };
+    return requestPromise;
+  }
+
+  private async executeProfileFetch(userId: string): Promise<Profile | null> {
     try {
       const { data, error } = await this.supabase.client
         .from('profiles')
@@ -306,34 +518,39 @@ export class AuthService {
         .eq('id', userId)
         .maybeSingle<Profile>();
 
-      if (error || !data || !isValidUserRole(data.role)) {
+      if (error) {
+        // Transient query failure must not log out or wipe an already valid profile for the same user.
+        return this.profile()?.id === userId ? this.profile() : null;
+      }
+
+      if (!data || !isValidUserRole(data.role)) {
         this.profile.set(null);
         this.company.set(null);
+        this.layoutContext.resetContext();
         return null;
       }
 
       this.profile.set(data);
-      this.layoutContext.activeProfile.set(data);
+      this.layoutContext.syncProfile(data);
 
       if (data.company_id) {
         await this.fetchCompanyStatus(data.company_id);
       } else {
         this.company.set(null);
+        this.layoutContext.syncCompany(null);
       }
 
       return data;
     } catch {
-      this.profile.set(null);
-      this.company.set(null);
-      return null;
+      return this.profile()?.id === userId ? this.profile() : null;
     }
   }
 
   /**
-   * Uses SECURITY DEFINER RPC `get_my_company_status()` so status/name remain readable
-   * even when the tenant is `suspended` (compatible before and after `0003_hardening.sql`).
+   * Uses SECURITY DEFINER RPC `get_my_company_status()` (expanded in 0004_fix_payslips_perf.sql)
+   * so all company fields remain readable in a single RPC call even when tenant is `suspended`.
    */
-  private async fetchCompanyStatus(companyId: string | null): Promise<Company | null> {
+  private async fetchCompanyStatus(_companyId: string | null): Promise<Company | null> {
     try {
       let resolved: Company | null = null;
 
@@ -350,35 +567,24 @@ export class AuthService {
           resolved = {
             id: row.company_id,
             name: row.name,
-            industry: null,
-            address: null,
-            logo_url: null,
+            industry: row.industry ?? null,
+            address: row.address ?? null,
+            logo_url: row.logo_url ?? null,
             plan: row.plan,
             status: row.status,
-            max_employees: row.plan === 'starter' ? 15 : 2147483647,
+            max_employees: row.max_employees ?? (row.plan === 'starter' ? 15 : 2147483647),
             created_at: '',
           };
-        }
-      }
-
-      const targetId = resolved?.id ?? companyId;
-      if (targetId && (!resolved || resolved.status === 'active')) {
-        const { data: fullCompany, error: compError } = await this.supabase.client
-          .from('companies')
-          .select('id, name, industry, address, logo_url, plan, status, max_employees, created_at')
-          .eq('id', targetId)
-          .maybeSingle<Company>();
-
-        if (!compError && fullCompany) {
-          resolved = fullCompany;
         }
       }
 
       if (resolved) {
         this.company.set(resolved);
         this.layoutContext.activeCompany.set(resolved);
+        return resolved;
       }
-      return resolved;
+
+      return this.company();
     } catch {
       return this.company();
     }
